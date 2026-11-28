@@ -3,11 +3,22 @@ const router = require('express').Router();
 const authController = require('../../controllers/admins/authController');
 const isLogin = require('../../middleware/authenticate');
 const validate = require('../../middleware/validate');
-const {authAttemptLimiter} = require('../../middleware/rateLimiters');
+const {
+    authAttemptLimiter,
+    passwordResetRequestLimiter,
+    passwordResetCompleteLimiter,
+} = require('../../middleware/rateLimiters');
+const passwordResetController = require('../../controllers/developers/passwordResetController');
 const { loginSchema } = require('../../validators/admin/authValidator');
+const {
+    forgotPasswordSchema,
+    resetPasswordSchema,
+} = require('../../validators/developer/passwordResetValidator');
 const { emptyBodySchema } = require('../../validators/commonValidator');
 
 router.post('/login', authAttemptLimiter, validate(loginSchema), authController.login);
+router.post('/forgot-password', passwordResetRequestLimiter, validate(forgotPasswordSchema), passwordResetController.forgotPassword);
+router.post('/reset-password', passwordResetCompleteLimiter, validate(resetPasswordSchema), passwordResetController.resetPassword);
 router.post('/api-keys', isLogin, validate(emptyBodySchema), authController.createApiKey);
 router.delete('/logout', isLogin, validate(emptyBodySchema), authController.logout);
 
