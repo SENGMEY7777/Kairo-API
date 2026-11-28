@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 
 const RESET_TOKEN_BYTES = 32;
 const RESET_TOKEN_TTL_MINUTES = 15;
-const RESET_OTP_TTL_MINUTES = 10;
+const RESET_OTP_TTL_MINUTES = 5;
 const RESET_OTP_MAX_ATTEMPTS = 5;
 const RESET_OTP_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 
