@@ -89,6 +89,8 @@ Authorization: Bearer <token>
 ```http
 POST /api/v1/developers/register
 POST /api/v1/developers/login
+POST /api/v1/developers/forgot-password
+POST /api/v1/developers/reset-password
 DELETE /api/v1/developers/logout
 ```
 
@@ -100,6 +102,33 @@ DELETE /api/v1/admin/auth/logout
 ```
 
 Passwords must contain at least 8 characters, uppercase and lowercase letters, a number, and one of `@$!%*?&`.
+
+### Forgot password
+
+`POST /api/v1/developers/forgot-password` always returns the same success message
+whether or not the email exists. This prevents account enumeration. If the email
+belongs to an active account, KAIRO sends a single-use reset link that expires in
+15 minutes.
+
+```bash
+curl -X POST http://localhost:3000/api/v1/developers/forgot-password \
+  -H "Content-Type: application/json" \
+  -d '{"email":"developer@example.com"}'
+```
+
+Complete the reset with the token from the email:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/developers/reset-password \
+  -H "Content-Type: application/json" \
+  -d '{"token":"<token-from-email>","password":"NewSecure1!"}'
+```
+
+The same endpoints are available under `/api/v1/admin/auth` for admin and
+operator accounts. Reset tokens are generated with a cryptographically secure
+random source, stored only as SHA-256 hashes, invalidated after one use, and
+all existing JWT sessions are revoked after a successful reset. Configure
+`FRONTEND_URL` so email links open the deployed reset-password page.
 
 ## Workflow API
 
@@ -182,6 +211,8 @@ Start with read-only checks such as `whoami`, `pwd`, `ls -la`, and `git status`.
 - Workspace path-traversal and symlink checks.
 - API keys are stored as SHA-256 hashes; the raw key is returned only once.
 - Incrementing `token_version` invalidates all existing JWTs for a user.
+- Password reset links are single-use, 15-minute tokens stored only as hashes,
+  with request and completion rate limits.
 - Approval actions are restricted to `ADMIN` and `OPERATOR` roles.
 
 ## Validation
