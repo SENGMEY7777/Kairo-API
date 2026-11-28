@@ -25,6 +25,33 @@ const authAttemptLimiter = rateLimit({
     ),
 });
 
+const passwordResetRequestLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    keyGenerator: (req) => {
+        const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 191);
+        return `password-reset:${ipKeyGenerator(req.ip || req.socket?.remoteAddress || 'unknown')}:${email || 'unknown'}`;
+    },
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: rateLimitMessage(
+        'Too many password reset requests. Please try again later.',
+        'PASSWORD_RESET_RATE_LIMITED',
+    ),
+});
+
+const passwordResetCompleteLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    keyGenerator: requestKeyGenerator,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: rateLimitMessage(
+        'Too many password reset attempts. Please try again later.',
+        'PASSWORD_RESET_RATE_LIMITED',
+    ),
+});
+
 const isProduction = String(process.env.NODE_ENV || '').trim().toLowerCase() === 'production';
 
 const workflowRunLimiter = rateLimit({
@@ -71,6 +98,8 @@ const workflowReadLimiter = rateLimit({
 
 module.exports = {
     authAttemptLimiter,
+    passwordResetRequestLimiter,
+    passwordResetCompleteLimiter,
     workflowRunLimiter,
     chatLimiter,
     workflowReadLimiter,
