@@ -208,7 +208,7 @@ const sendOTPEmail = async (to, otp, userName = 'User') => {
           <h1>Password Reset Request</h1>
         </div>
         <h4>Hi <strong>${safeUserName}</strong>,</h4>
-        <p>You requested to reset your password. This code is valid for <strong>15 minutes</strong>.</p>
+        <p>You requested to reset your password. This code is valid for <strong>10 minutes</strong>.</p>
         
         <div class="otp-box">
           ${safeOtp}
