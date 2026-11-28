@@ -20,6 +20,8 @@ const {
 const {
     forgotPasswordSchema,
     resetPasswordSchema,
+    forgotPasswordOtpSchema,
+    verifyPasswordResetOtpSchema,
 } = require('../../validators/developer/passwordResetValidator');
 const {emptyBodySchema} = require('../../validators/commonValidator');
 
@@ -27,6 +29,8 @@ router.post('/register', authAttemptLimiter, validate(registerSchema), developer
 router.post('/login', authAttemptLimiter, validate(loginSchema), developerController.login);
 router.post('/forgot-password', passwordResetRequestLimiter, validate(forgotPasswordSchema), passwordResetController.forgotPassword);
 router.post('/reset-password', passwordResetCompleteLimiter, validate(resetPasswordSchema), passwordResetController.resetPassword);
+router.post('/send-otp', passwordResetRequestLimiter, validate(forgotPasswordOtpSchema), passwordResetController.forgotPasswordOtp);
+router.post('/verify-otp', passwordResetCompleteLimiter, validate(verifyPasswordResetOtpSchema), passwordResetController.verifyOtp);
 router.post('/api-keys', isLogin, requireRole('DEVELOPER'), validate(emptyBodySchema), developerController.createApiKey);
 
 // Verification routes
