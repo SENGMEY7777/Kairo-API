@@ -3,6 +3,18 @@
 const passwordResetService = require('../../services/developers/passwordResetService');
 const sendResponse = require('../../utils/responseHelper');
 
+const noStore = (res) => {
+    res.set({
+        'Cache-Control': 'no-store',
+        Pragma: 'no-cache',
+    });
+};
+
+const sendResetRequestAccepted = (res, message) => {
+    noStore(res);
+    return sendResponse(res, 202, true, message, {status: 'accepted'});
+};
+
 const forgotPassword = async (req, res, next) => {
     try {
         const result = await passwordResetService.requestPasswordReset({
@@ -11,7 +23,7 @@ const forgotPassword = async (req, res, next) => {
             userAgent: req.get('user-agent'),
         });
 
-        return sendResponse(res, 200, true, result.message, null);
+        return sendResetRequestAccepted(res, result.message);
     } catch (error) {
         return next(error);
     }
@@ -25,7 +37,7 @@ const forgotPasswordOtp = async (req, res, next) => {
             userAgent: req.get('user-agent'),
         });
 
-        return sendResponse(res, 200, true, result.message, null);
+        return sendResetRequestAccepted(res, result.message);
     } catch (error) {
         return next(error);
     }
@@ -40,6 +52,7 @@ const verifyOtp = async (req, res, next) => {
             userAgent: req.get('user-agent'),
         });
 
+        noStore(res);
         return sendResponse(res, 200, true, result.message, {
             reset_token: result.resetToken,
             expires_in_minutes: result.expiresInMinutes,
@@ -52,7 +65,8 @@ const verifyOtp = async (req, res, next) => {
 const resetPassword = async (req, res, next) => {
     try {
         const result = await passwordResetService.resetPassword(req.body);
-        return sendResponse(res, 200, true, result.message, null);
+        noStore(res);
+        return sendResponse(res, 200, true, result.message, {status: 'completed'});
     } catch (error) {
         return next(error);
     }
@@ -61,7 +75,8 @@ const resetPassword = async (req, res, next) => {
 const resetPasswordOtp = async (req, res, next) => {
     try {
         const result = await passwordResetService.resetPasswordWithOtp(req.body);
-        return sendResponse(res, 200, true, result.message, null);
+        noStore(res);
+        return sendResponse(res, 200, true, result.message, {status: 'completed'});
     } catch (error) {
         return next(error);
     }
