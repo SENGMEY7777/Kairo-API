@@ -91,6 +91,8 @@ POST /api/v1/developers/register
 POST /api/v1/developers/login
 POST /api/v1/developers/forgot-password
 POST /api/v1/developers/reset-password
+POST /api/v1/developers/send-otp
+POST /api/v1/developers/verify-otp
 DELETE /api/v1/developers/logout
 ```
 
@@ -123,6 +125,52 @@ curl -X POST http://localhost:3000/api/v1/developers/reset-password \
   -H "Content-Type: application/json" \
   -d '{"token":"<token-from-email>","password":"NewSecure1!"}'
 ```
+
+### OTP password reset
+
+For code-based recovery, request a six-character OTP:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/developers/send-otp \
+  -H "Content-Type: application/json" \
+  -d '{"email":"developer@example.com"}'
+```
+
+Verify the OTP to receive a short-lived reset token:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/developers/verify-otp \
+  -H "Content-Type: application/json" \
+  -d '{"email":"developer@example.com","otp":"a1KMjn"}'
+```
+
+Finally, reset the password with the returned `reset_token`:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/developers/reset-password \
+  -H "Content-Type: application/json" \
+  -d '{"reset_token":"<reset-token-from-verification>","password":"NewSecure1!"}'
+```
+
+For clients that already use the request shape shown in the API collection, the
+final reset can also be completed directly with the email and verified OTP:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/developers/reset-password \
+  -H "Content-Type: application/json" \
+  -d '{"email":"developer@example.com","otp":"a1KMjn","password_hash":"NewSecure1!","confirm_password":"NewSecure1!"}'
+```
+
+Here, `password_hash` is a compatibility field name for the plain new password;
+the backend hashes it before storage and never trusts a client-provided hash.
+New clients should prefer the clearer `password` field in the secure
+`verify-otp` then `reset-password` flow above.
+
+OTP codes expire after 10 minutes and are limited to five attempts. The API
+never returns the OTP, and the database stores only its SHA-256 hash. OTP
+verification returns a separate short-lived reset token, which is required for
+the final password change. The same OTP endpoints are available under
+`/api/v1/admin/auth` for admin and operator accounts.
 
 The same endpoints are available under `/api/v1/admin/auth` for admin and
 operator accounts. Reset tokens are generated with a cryptographically secure
