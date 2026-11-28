@@ -2,8 +2,13 @@ const router = require('express').Router();
 
 const isLogin = require('../../middleware/authenticate');
 const requireRole = require('../../middleware/authorize');
-const {authAttemptLimiter} = require('../../middleware/rateLimiters');
+const {
+    authAttemptLimiter,
+    passwordResetRequestLimiter,
+    passwordResetCompleteLimiter,
+} = require('../../middleware/rateLimiters');
 const developerController = require('../../controllers/developers/developerController');
+const passwordResetController = require('../../controllers/developers/passwordResetController');
 const validate = require('../../middleware/validate');
 const { validateQuery } = require('../../middleware/validate');
 const {
@@ -12,10 +17,16 @@ const {
     verificationTokenSchema,
     resendVerificationSchema,
 } = require('../../validators/developer/authValidator');
+const {
+    forgotPasswordSchema,
+    resetPasswordSchema,
+} = require('../../validators/developer/passwordResetValidator');
 const {emptyBodySchema} = require('../../validators/commonValidator');
 
 router.post('/register', authAttemptLimiter, validate(registerSchema), developerController.register);
 router.post('/login', authAttemptLimiter, validate(loginSchema), developerController.login);
+router.post('/forgot-password', passwordResetRequestLimiter, validate(forgotPasswordSchema), passwordResetController.forgotPassword);
+router.post('/reset-password', passwordResetCompleteLimiter, validate(resetPasswordSchema), passwordResetController.resetPassword);
 router.post('/api-keys', isLogin, requireRole('DEVELOPER'), validate(emptyBodySchema), developerController.createApiKey);
 
 // Verification routes
