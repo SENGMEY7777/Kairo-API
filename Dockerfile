@@ -66,6 +66,7 @@ COPY --chown=appuser:appgroup --from=builder /app/models ./models
 COPY --chown=appuser:appgroup --from=builder /app/public ./public
 COPY --chown=appuser:appgroup --from=builder /app/repositories ./repositories
 COPY --chown=appuser:appgroup --from=builder /app/routes ./routes
+COPY --chown=appuser:appgroup --from=builder /app/schemas ./schemas
 COPY --chown=appuser:appgroup --from=builder /app/services ./services
 COPY --chown=appuser:appgroup --from=builder /app/tools ./tools
 COPY --chown=appuser:appgroup --from=builder /app/utils ./utils

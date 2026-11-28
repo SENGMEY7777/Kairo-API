@@ -3,7 +3,10 @@ const assert = require('node:assert/strict');
 
 const {
     RESET_TOKEN_BYTES,
+    RESET_OTP_MAX_ATTEMPTS,
+    RESET_OTP_TTL_MINUTES,
     RESET_TOKEN_TTL_MINUTES,
+    generateResetOtp,
     generateResetToken,
     getResetTokenExpiry,
     hashResetToken,
@@ -28,4 +31,12 @@ test('creates a 15-minute reset-token expiry by default', () => {
 
     assert.equal(RESET_TOKEN_TTL_MINUTES, 15);
     assert.equal(expiry.getTime(), now + (15 * 60 * 1000));
+});
+
+test('generates a six-character alphanumeric OTP with secure defaults', () => {
+    const otp = generateResetOtp();
+
+    assert.match(otp, /^[A-Za-z0-9]{6}$/);
+    assert.equal(RESET_OTP_TTL_MINUTES, 5);
+    assert.equal(RESET_OTP_MAX_ATTEMPTS, 5);
 });

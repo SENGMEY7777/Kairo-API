@@ -51,6 +51,10 @@ GEMINI_API_KEY=your_gemini_api_key
 ```
 
 Create the database and application user using a MySQL administrator account, then import `schemas/database.sql`.
+Before production deployment, apply the password-reset migration from
+`schemas/migrations/20261128_password_reset_tokens.sql` with a MySQL administrator
+or migration job. The application database user must have permission to read and
+write the resulting tables.
 
 ## Run
 
@@ -112,6 +116,10 @@ whether or not the email exists. This prevents account enumeration. If the email
 belongs to an active account, KAIRO sends a single-use reset link that expires in
 15 minutes.
 
+Reset-request endpoints return `202 Accepted`, include `data.status: "accepted"`,
+and send `Cache-Control: no-store` so the response is not cached. The response
+never confirms whether the email belongs to an account.
+
 ```bash
 curl -X POST http://localhost:3000/api/v1/developers/forgot-password \
   -H "Content-Type: application/json" \
@@ -166,7 +174,7 @@ the backend hashes it before storage and never trusts a client-provided hash.
 New clients should prefer the clearer `password` field in the secure
 `verify-otp` then `reset-password` flow above.
 
-OTP codes expire after 10 minutes and are limited to five attempts. The API
+OTP codes expire after 5 minutes and are limited to five attempts. The API
 never returns the OTP, and the database stores only its SHA-256 hash. OTP
 verification returns a separate short-lived reset token, which is required for
 the final password change. The same OTP endpoints are available under
