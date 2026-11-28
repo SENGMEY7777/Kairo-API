@@ -79,6 +79,19 @@ const getFromHeader = () => {
   return process.env.SMTP_FROM || `KAIRO <${sender}>`;
 };
 
+const getFrontendUrl = () => {
+  const configuredUrl = process.env.FRONTEND_URL || process.env.WEB_APP_URL;
+  if (configuredUrl) {
+    return String(configuredUrl).replace(/\/+$/, '');
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    return getAppUrl();
+  }
+
+  return 'http://localhost:5173';
+};
+
 // Send verification link email
 const sendVerificationEmail = async (to, token, userName = 'Developer') => {
   const appUrl = getAppUrl();
@@ -215,8 +228,7 @@ const sendOTPEmail = async (to, otp, userName = 'User') => {
 
 // Send password reset link email
 const sendResetLinkEmail = async (to, token, userName = 'User') => {
-  const appUrl = getAppUrl();
-  const resetLink = `${appUrl}/api/v1/developer/auth/verify-reset-password?token=${encodeURIComponent(token)}`;
+  const resetLink = `${getFrontendUrl()}/reset-password?token=${encodeURIComponent(token)}`;
   const safeUserName = escapeHtml(userName);
   const safeResetLink = escapeHtml(resetLink);
   const transporter = createTransporter();
