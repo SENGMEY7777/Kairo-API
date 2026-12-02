@@ -11,6 +11,18 @@ const findUserByEmail = async (email) => {
   return userRepository.findByEmail(email);
 };
 
+const findDeveloperById = async (id) => {
+  return userRepository.findDeveloperById(id);
+};
+
+const findDeveloperCredentialsById = async (id) => {
+  return userRepository.findDeveloperCredentialsById(id);
+};
+
+const listDevelopers = async () => {
+  return userRepository.listDevelopers();
+};
+
 const register = async (body, passwordHash, id, verificationToken, verificationExpires) => {
   return userRepository.create({
     id,
@@ -24,6 +36,14 @@ const register = async (body, passwordHash, id, verificationToken, verificationE
     verificationToken,
     verificationExpires,
   });
+};
+
+const updateDeveloperAccount = async (id, updates) => {
+  return userRepository.updateDeveloperAccount(id, updates);
+};
+
+const softDeleteDeveloperAccount = async (id) => {
+  return userRepository.softDeleteDeveloperAccount(id);
 };
 
 const findUserByVerificationToken = async (token) => {
@@ -54,9 +74,14 @@ const updateApiKeyHash = async (userId, apiKeyHash) => {
 module.exports = {
   findUserById,
   findUserByEmail,
+  findDeveloperById,
+  findDeveloperCredentialsById,
+  listDevelopers,
   findUserByVerificationToken,
   verifyUserEmail,
   updateVerificationToken,
+  updateDeveloperAccount,
+  softDeleteDeveloperAccount,
   revokeUserTokens,
   updateApiKeyHash,
   register,
