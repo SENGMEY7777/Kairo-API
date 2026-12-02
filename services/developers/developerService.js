@@ -3,11 +3,42 @@ const developerModel = require('../../models/developers/developerModel');
 const { sendVerificationEmail } = require('../../utils/mailService');
 const { PASSWORD_REGEX } = require('../../validators/commonValidator');
 const { hashPassword, verifyPassword } = require('../../utils/password');
+const { removeStoredAvatar, storeAvatar } = require('../../utils/avatarStorage');
 
-const register = async (body) => {
-    const checkUser = await developerModel.findUserByEmail(body.email);
+const isPrivilegedRole = (role) => ['ADMIN', 'OPERATOR'].includes(String(role || '').toUpperCase());
+
+const accountNotFoundError = () => {
+    const error = new Error('Developer account not found');
+    error.code = 'DEVELOPER_NOT_FOUND';
+    return error;
+};
+
+const forbiddenAccountError = () => {
+    const error = new Error('You can only manage your own developer account');
+    error.code = 'FORBIDDEN';
+    error.statusCode = 403;
+    return error;
+};
+
+const assertAccountAccess = (requester, accountId) => {
+    if (!isPrivilegedRole(requester?.role) && String(requester?.id || requester?.sub) !== String(accountId)) {
+        throw forbiddenAccountError();
+    }
+};
+
+const publicAccount = (account) => {
+    if (!account) return null;
+    const { password_hash, ...safeAccount } = account;
+    return safeAccount;
+};
+
+const createAccount = async (body) => {
+    const email = String(body.email || '').trim().toLowerCase();
+    const checkUser = await developerModel.findUserByEmail(email);
     if (checkUser) {
-        throw new Error('Email already exists');
+        const error = new Error('Email already exists');
+        error.code = 'EMAIL_EXISTS';
+        throw error;
     }
 
     const secureUserId = crypto.randomUUID();
@@ -21,19 +52,21 @@ const register = async (body) => {
         throw error;
     }
 
-    const passwordHash = rawPassword ? await hashPassword(rawPassword) : '';
+    const passwordHash = await hashPassword(rawPassword);
     const verificationToken = crypto.randomBytes(32).toString('hex');
     const verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-    await developerModel.register(body, passwordHash, secureUserId, verificationToken, verificationExpires);
+    await developerModel.register({
+        ...body,
+        email,
+    }, passwordHash, secureUserId, verificationToken, verificationExpires);
 
     const userName = body.full_name || body.fullName || 'Developer';
-    await sendVerificationEmail(body.email, verificationToken, userName);
+    await sendVerificationEmail(email, verificationToken, userName);
 
-    const now = new Date();
-    return {
+    return publicAccount({
         id: secureUserId,
-        email: body.email,
+        email,
         full_name: body.full_name || body.fullName,
         phone_number: body.phone_number || body.phoneNumber || null,
         gender: body.gender || null,
@@ -41,9 +74,172 @@ const register = async (body) => {
         role: 'DEVELOPER',
         is_active: 1,
         is_verified: 0,
-        created_at: now,
-        updated_at: now,
+        created_at: new Date(),
+        updated_at: new Date(),
+    });
+};
+
+const register = async (body) => {
+    return createAccount(body);
+};
+
+const listAccounts = async (requester) => {
+    if (isPrivilegedRole(requester?.role)) {
+        return (await developerModel.listDevelopers()).map(publicAccount);
+    }
+
+    const ownAccount = await developerModel.findDeveloperById(requester?.id || requester?.sub);
+    return ownAccount ? [publicAccount(ownAccount)] : [];
+};
+
+const getAccount = async (accountId, requester) => {
+    assertAccountAccess(requester, accountId);
+    const account = await developerModel.findDeveloperById(accountId);
+    if (!account) throw accountNotFoundError();
+    return publicAccount(account);
+};
+
+const updateAccount = async (accountId, requester, body) => {
+    assertAccountAccess(requester, accountId);
+    const credentials = await developerModel.findDeveloperCredentialsById(accountId);
+    if (!credentials) throw accountNotFoundError();
+
+    const updates = {};
+    if (body.full_name !== undefined) updates.fullName = body.full_name;
+    if (body.fullName !== undefined) updates.fullName = body.fullName;
+    if (body.phone_number !== undefined) updates.phoneNumber = body.phone_number || null;
+    if (body.phoneNumber !== undefined) updates.phoneNumber = body.phoneNumber || null;
+    if (body.gender !== undefined) updates.gender = body.gender || null;
+
+    const nextEmail = body.email === undefined
+        ? credentials.email
+        : String(body.email).trim().toLowerCase();
+    const emailChanged = nextEmail !== String(credentials.email || '').toLowerCase();
+    if (emailChanged) {
+        const existingUser = await developerModel.findUserByEmail(nextEmail);
+        if (existingUser && String(existingUser.id) !== String(accountId)) {
+            const error = new Error('Email already exists');
+            error.code = 'EMAIL_EXISTS';
+            throw error;
+        }
+
+        const verificationToken = crypto.randomBytes(32).toString('hex');
+        updates.email = nextEmail;
+        updates.verificationToken = verificationToken;
+        updates.verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        updates.verificationEmail = {
+            email: nextEmail,
+            token: verificationToken,
+        };
+    }
+
+    if (body.password !== undefined || emailChanged) {
+        if (!isPrivilegedRole(requester?.role) && !body.currentPassword) {
+            const error = new Error('Current password is required for this security-sensitive change');
+            error.code = 'CURRENT_PASSWORD_REQUIRED';
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const isPasswordValid = isPrivilegedRole(requester?.role)
+            || await verifyPassword(body.currentPassword, credentials.password_hash);
+        if (!isPasswordValid) {
+            const error = new Error('Current password is invalid');
+            error.code = 'INVALID_CURRENT_PASSWORD';
+            error.statusCode = 401;
+            throw error;
+        }
+        if (body.password !== undefined) {
+            updates.passwordHash = await hashPassword(body.password);
+        }
+    }
+
+    if (!Object.keys(updates).length) {
+        const error = new Error('At least one account field must be provided');
+        error.code = 'VALIDATION_ERROR';
+        throw error;
+    }
+
+    const verificationEmail = updates.verificationEmail;
+    delete updates.verificationEmail;
+    await developerModel.updateDeveloperAccount(accountId, updates);
+
+    if (verificationEmail) {
+        const account = await developerModel.findDeveloperById(accountId);
+        await sendVerificationEmail(
+            verificationEmail.email,
+            verificationEmail.token,
+            account?.full_name || 'Developer',
+        );
+    }
+
+    return getAccount(accountId, requester);
+};
+
+const deleteAccount = async (accountId, requester, currentPassword) => {
+    assertAccountAccess(requester, accountId);
+    const credentials = await developerModel.findDeveloperCredentialsById(accountId);
+    if (!credentials) throw accountNotFoundError();
+
+    if (!isPrivilegedRole(requester?.role)) {
+        if (!currentPassword) {
+            const error = new Error('Current password is required to delete your account');
+            error.code = 'CURRENT_PASSWORD_REQUIRED';
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const isPasswordValid = await verifyPassword(currentPassword, credentials.password_hash);
+        if (!isPasswordValid) {
+            const error = new Error('Current password is invalid');
+            error.code = 'INVALID_CURRENT_PASSWORD';
+            error.statusCode = 401;
+            throw error;
+        }
+    }
+
+    const deleted = await developerModel.softDeleteDeveloperAccount(accountId);
+    if (!deleted) throw accountNotFoundError();
+
+    return {
+        id: accountId,
+        deleted: true,
+        deletionType: 'SOFT_DELETE',
     };
+};
+
+const updateAvatar = async (accountId, requester, file) => {
+    assertAccountAccess(requester, accountId);
+    const account = await developerModel.findDeveloperById(accountId);
+    if (!account) throw accountNotFoundError();
+
+    if (!file) {
+        const error = new Error('Avatar file is required in the avatar form field');
+        error.code = 'AVATAR_FILE_REQUIRED';
+        error.statusCode = 400;
+        throw error;
+    }
+
+    const storedAvatar = await storeAvatar(file);
+    try {
+        await developerModel.updateDeveloperAccount(accountId, { avatarUrl: storedAvatar.url });
+    } catch (error) {
+        await removeStoredAvatar(storedAvatar.url).catch(() => {});
+        throw error;
+    }
+
+    await removeStoredAvatar(account.avatar_url).catch(() => {});
+    return getAccount(accountId, requester);
+};
+
+const deleteAvatar = async (accountId, requester) => {
+    assertAccountAccess(requester, accountId);
+    const account = await developerModel.findDeveloperById(accountId);
+    if (!account) throw accountNotFoundError();
+
+    await developerModel.updateDeveloperAccount(accountId, { avatarUrl: null });
+    await removeStoredAvatar(account.avatar_url).catch(() => {});
+    return getAccount(accountId, requester);
 };
 
 const verifyEmail = async (token) => {
@@ -191,7 +387,14 @@ const login = async (email, password) => {
 };
 
 module.exports = {
+    createAccount,
     register,
+    listAccounts,
+    getAccount,
+    updateAccount,
+    deleteAccount,
+    updateAvatar,
+    deleteAvatar,
     login,
     verifyEmail,
     resendVerificationEmail,
