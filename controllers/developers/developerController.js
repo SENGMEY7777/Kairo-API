@@ -3,6 +3,91 @@
 const developerService = require('../../services/developers/developerService');
 const sendResponse = require('../../utils/responseHelper');
 
+const createAccount = async (req, res, next) => {
+    try {
+        const result = await developerService.createAccount(req.body || {});
+        return sendResponse(res, 201, true, 'Developer account created successfully', result);
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const listAccounts = async (req, res, next) => {
+    try {
+        const result = await developerService.listAccounts(req.user);
+        return sendResponse(res, 200, true, 'Developer accounts retrieved successfully', result);
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const getAccount = async (req, res, next) => {
+    try {
+        const result = await developerService.getAccount(req.params.id, req.user);
+        return sendResponse(res, 200, true, 'Developer account retrieved successfully', result);
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const updateAccount = async (req, res, next) => {
+    try {
+        const result = await developerService.updateAccount(req.params.id, req.user, req.body || {});
+        return sendResponse(res, 200, true, 'Developer account updated successfully', result);
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const deleteAccount = async (req, res, next) => {
+    try {
+        const result = await developerService.deleteAccount(
+            req.params.id,
+            req.user,
+            req.body?.currentPassword,
+        );
+        return sendResponse(res, 200, true, 'Developer account deleted successfully', result);
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const getProfile = async (req, res, next) => {
+    try {
+        const result = await developerService.getAccount(req.user.id, req.user);
+        return sendResponse(res, 200, true, 'Developer profile retrieved successfully', result);
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const updateProfile = async (req, res, next) => {
+    try {
+        const result = await developerService.updateAccount(req.user.id, req.user, req.body || {});
+        return sendResponse(res, 200, true, 'Developer profile updated successfully', result);
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const updateAvatar = async (req, res, next) => {
+    try {
+        const result = await developerService.updateAvatar(req.user.id, req.user, req.file);
+        return sendResponse(res, 200, true, 'Developer avatar updated successfully', result);
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const deleteAvatar = async (req, res, next) => {
+    try {
+        const result = await developerService.deleteAvatar(req.user.id, req.user);
+        return sendResponse(res, 200, true, 'Developer avatar deleted successfully', result);
+    } catch (error) {
+        return next(error);
+    }
+};
+
 const register = async (req, res, next) => {
     try {
         const result = await developerService.register(req.body);
@@ -134,6 +219,15 @@ const login = async (req, res, next) => {
 };
 
 module.exports = {
+    createAccount,
+    listAccounts,
+    getAccount,
+    updateAccount,
+    deleteAccount,
+    getProfile,
+    updateProfile,
+    updateAvatar,
+    deleteAvatar,
     register,
     login,
     verifyEmail,
