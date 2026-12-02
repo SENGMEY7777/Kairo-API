@@ -1,6 +1,15 @@
 'use strict';
 
+const path = require('node:path');
+const dotenv = require('dotenv');
 const cloudinary = require('cloudinary').v2;
+
+// Load the project root .env without overriding variables supplied by the
+// runtime environment (Docker, PM2, CI, or the hosting platform).
+dotenv.config({
+    path: path.resolve(__dirname, '../.env'),
+    override: false,
+});
 
 const hasCloudinaryUrl = Boolean(String(process.env.CLOUDINARY_URL || '').trim());
 const hasSeparateCredentials = [
