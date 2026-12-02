@@ -3,7 +3,7 @@ const developerModel = require('../../models/developers/developerModel');
 const { sendVerificationEmail } = require('../../utils/mailService');
 const { PASSWORD_REGEX } = require('../../validators/commonValidator');
 const { hashPassword, verifyPassword } = require('../../utils/password');
-const { removeStoredAvatar, storeAvatar } = require('../../utils/avatarStorage');
+const { deleteAvatar: deleteCloudinaryAvatar, uploadAvatar } = require('../../utils/cloudinary');
 
 const isPrivilegedRole = (role) => ['ADMIN', 'OPERATOR'].includes(String(role || '').toUpperCase());
 
@@ -28,7 +28,7 @@ const assertAccountAccess = (requester, accountId) => {
 
 const publicAccount = (account) => {
     if (!account) return null;
-    const { password_hash, ...safeAccount } = account;
+    const { password_hash, avatar_public_id, ...safeAccount } = account;
     return safeAccount;
 };
 
@@ -220,15 +220,21 @@ const updateAvatar = async (accountId, requester, file) => {
         throw error;
     }
 
-    const storedAvatar = await storeAvatar(file);
+    const storedAvatar = await uploadAvatar({
+        buffer: file.buffer,
+        publicId: `developer-${accountId}-${crypto.randomUUID()}`,
+    });
     try {
-        await developerModel.updateDeveloperAccount(accountId, { avatarUrl: storedAvatar.url });
+        await developerModel.updateDeveloperAccount(accountId, {
+            avatarUrl: storedAvatar.secure_url,
+            avatarPublicId: storedAvatar.public_id,
+        });
     } catch (error) {
-        await removeStoredAvatar(storedAvatar.url).catch(() => {});
+        await deleteCloudinaryAvatar(storedAvatar.public_id).catch(() => {});
         throw error;
     }
 
-    await removeStoredAvatar(account.avatar_url).catch(() => {});
+    await deleteCloudinaryAvatar(account.avatar_public_id).catch(() => {});
     return getAccount(accountId, requester);
 };
 
@@ -237,8 +243,11 @@ const deleteAvatar = async (accountId, requester) => {
     const account = await developerModel.findDeveloperById(accountId);
     if (!account) throw accountNotFoundError();
 
-    await developerModel.updateDeveloperAccount(accountId, { avatarUrl: null });
-    await removeStoredAvatar(account.avatar_url).catch(() => {});
+    await deleteCloudinaryAvatar(account.avatar_public_id);
+    await developerModel.updateDeveloperAccount(accountId, {
+        avatarUrl: null,
+        avatarPublicId: null,
+    });
     return getAccount(accountId, requester);
 };
 
