@@ -210,6 +210,19 @@ const validateEnvironment = ({
         addIssue(issues, 'SMTP_USER or EMAIL_USER is required when SMTP_PASS or EMAIL_PASS is configured');
     }
 
+    const cloudinaryUrl = !isBlank(env.CLOUDINARY_URL);
+    const cloudinaryCredentials = [
+        env.CLOUDINARY_CLOUD_NAME,
+        env.CLOUDINARY_API_KEY,
+        env.CLOUDINARY_API_SECRET,
+    ];
+    const hasAnyCloudinaryCredential = cloudinaryCredentials.some((value) => !isBlank(value));
+    const hasAllCloudinaryCredentials = cloudinaryCredentials.every((value) => !isBlank(value));
+
+    if (!cloudinaryUrl && hasAnyCloudinaryCredential && !hasAllCloudinaryCredentials) {
+        addIssue(issues, 'Set CLOUDINARY_URL or all CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET values');
+    }
+
     const corsOrigins = getCorsOrigins(env);
     if (corsOrigins.length === 0) {
         corsOrigins.push('*');
