@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS users (
   phone_number             VARCHAR(20)      NULL,
   gender                   ENUM('MALE', 'FEMALE', 'OTHER') NULL,
   avatar_url               VARCHAR(255)     NULL,
+  avatar_public_id         VARCHAR(255)     NULL,
   password_hash            CHAR(60)         NOT NULL,
   role                     ENUM('ADMIN', 'OPERATOR', 'DEVELOPER', 'VIEWER') NOT NULL DEFAULT 'DEVELOPER',
   api_key_hash             CHAR(64)         NULL,
