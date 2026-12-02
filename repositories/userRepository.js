@@ -9,7 +9,7 @@ class UserRepository extends BaseRepository {
 
   async findById(id) {
     const [rows] = await this.query(
-      `SELECT id, full_name, email, phone_number, gender, avatar_url, role,
+      `SELECT id, full_name, email, phone_number, gender, avatar_url, avatar_public_id, role,
               is_active, is_verified, created_at, updated_at, deleted_at
        FROM users
        WHERE id = ?
@@ -34,7 +34,7 @@ class UserRepository extends BaseRepository {
 
   async findDeveloperById(id) {
     const [rows] = await this.query(
-      `SELECT id, full_name, email, phone_number, gender, avatar_url, role,
+      `SELECT id, full_name, email, phone_number, gender, avatar_url, avatar_public_id, role,
               is_active, is_verified, created_at, updated_at
        FROM users
        WHERE id = ?
@@ -103,6 +103,10 @@ class UserRepository extends BaseRepository {
     if (hasOwn('avatarUrl')) {
       updateFields.push('avatar_url = ?');
       values.push(updates.avatarUrl);
+    }
+    if (hasOwn('avatarPublicId')) {
+      updateFields.push('avatar_public_id = ?');
+      values.push(updates.avatarPublicId);
     }
     if (hasOwn('passwordHash')) {
       updateFields.push('password_hash = ?', 'token_version = token_version + 1');
