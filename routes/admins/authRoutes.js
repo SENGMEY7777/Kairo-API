@@ -2,6 +2,7 @@ const router = require('express').Router();
 
 const authController = require('../../controllers/admins/authController');
 const isLogin = require('../../middleware/authenticate');
+const requireRole = require('../../middleware/authorize');
 const validate = require('../../middleware/validate');
 const {
     authAttemptLimiter,
@@ -23,7 +24,7 @@ router.post('/forgot-password', passwordResetRequestLimiter, validate(forgotPass
 router.post('/reset-password', passwordResetCompleteLimiter, validate(resetPasswordSchema), passwordResetController.resetPassword);
 router.post('/send-otp', passwordResetRequestLimiter, validate(forgotPasswordOtpSchema), passwordResetController.forgotPasswordOtp);
 router.post('/verify-otp', passwordResetCompleteLimiter, validate(verifyPasswordResetOtpSchema), passwordResetController.verifyOtp);
-router.post('/api-keys', isLogin, validate(emptyBodySchema), authController.createApiKey);
+router.post('/api-keys', isLogin, requireRole('ADMIN', 'OPERATOR'), validate(emptyBodySchema), authController.createApiKey);
 router.delete('/logout', isLogin, validate(emptyBodySchema), authController.logout);
 
 module.exports = router;
