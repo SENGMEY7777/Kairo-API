@@ -32,6 +32,116 @@ class UserRepository extends BaseRepository {
     return rows[0] || null;
   }
 
+  async findDeveloperById(id) {
+    const [rows] = await this.query(
+      `SELECT id, full_name, email, phone_number, gender, avatar_url, role,
+              is_active, is_verified, created_at, updated_at
+       FROM users
+       WHERE id = ?
+         AND role = 'DEVELOPER'
+         AND is_active = 1
+         AND deleted_at IS NULL
+       LIMIT 1`,
+      [id]
+    );
+    return rows[0] || null;
+  }
+
+  async findDeveloperCredentialsById(id) {
+    const [rows] = await this.query(
+      `SELECT id, email, password_hash, role, is_active, deleted_at
+       FROM users
+       WHERE id = ?
+         AND role = 'DEVELOPER'
+         AND is_active = 1
+         AND deleted_at IS NULL
+       LIMIT 1`,
+      [id]
+    );
+    return rows[0] || null;
+  }
+
+  async listDevelopers() {
+    const [rows] = await this.query(
+      `SELECT id, full_name, email, phone_number, gender, avatar_url, role,
+              is_active, is_verified, created_at, updated_at
+       FROM users
+       WHERE role = 'DEVELOPER'
+         AND is_active = 1
+         AND deleted_at IS NULL
+       ORDER BY created_at DESC`
+    );
+    return rows;
+  }
+
+  async updateDeveloperAccount(id, updates = {}) {
+    const updateFields = [];
+    const values = [];
+    const hasOwn = (key) => Object.prototype.hasOwnProperty.call(updates, key);
+
+    if (hasOwn('fullName')) {
+      updateFields.push('full_name = ?');
+      values.push(updates.fullName);
+    }
+    if (hasOwn('email')) {
+      updateFields.push(
+        'email = ?',
+        'is_verified = 0',
+        'verification_token = ?',
+        'verification_expires = ?',
+      );
+      values.push(updates.email, updates.verificationToken, updates.verificationExpires);
+    }
+    if (hasOwn('phoneNumber')) {
+      updateFields.push('phone_number = ?');
+      values.push(updates.phoneNumber);
+    }
+    if (hasOwn('gender')) {
+      updateFields.push('gender = ?');
+      values.push(updates.gender);
+    }
+    if (hasOwn('avatarUrl')) {
+      updateFields.push('avatar_url = ?');
+      values.push(updates.avatarUrl);
+    }
+    if (hasOwn('passwordHash')) {
+      updateFields.push('password_hash = ?', 'token_version = token_version + 1');
+      values.push(updates.passwordHash);
+    }
+
+    if (!updateFields.length) return false;
+
+    values.push(id);
+    const [result] = await this.query(
+      `UPDATE users
+       SET ${updateFields.join(', ')}
+       WHERE id = ?
+         AND role = 'DEVELOPER'
+         AND is_active = 1
+         AND deleted_at IS NULL`,
+      values
+    );
+    return result.affectedRows > 0;
+  }
+
+  async softDeleteDeveloperAccount(id) {
+    const [result] = await this.query(
+      `UPDATE users
+       SET is_active = 0,
+           deleted_at = CURRENT_TIMESTAMP,
+           token_version = token_version + 1,
+           api_key_hash = NULL,
+           verification_token = NULL,
+           verification_expires = NULL
+       WHERE id = ?
+         AND role = 'DEVELOPER'
+         AND is_active = 1
+         AND deleted_at IS NULL`,
+      [id]
+    );
+    return result.affectedRows > 0;
+  }
+
   async findByVerificationToken(token) {
     const [rows] = await this.query(
       `SELECT id, email, is_verified, verification_expires
