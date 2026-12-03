@@ -5,8 +5,26 @@ const sendResponse = require('../../utils/responseHelper');
 
 const listUsers = async (req, res, next) => {
     try {
-        const users = await userService.listUsers();
-        return sendResponse(res, 200, true, 'Users retrieved successfully', users);
+        const requestedPage = Number.parseInt(req.query?.page, 10);
+        const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+        const limit = 10;
+        let result = await userService.listUsers({page, limit});
+        const totalPages = Math.max(1, Math.ceil(result.total / limit));
+        const effectivePage = Math.min(page, totalPages);
+
+        if (effectivePage !== page) {
+            result = await userService.listUsers({page: effectivePage, limit});
+        }
+
+        return sendResponse(res, 200, true, 'Users retrieved successfully', result.rows, null, {
+            page: effectivePage,
+            limit,
+            total: result.total,
+            totalPages,
+            hasNextPage: effectivePage < totalPages,
+            hasPreviousPage: effectivePage > 1,
+            stats: result.stats,
+        });
     } catch (error) {
         return next(error);
     }
