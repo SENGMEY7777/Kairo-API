@@ -42,9 +42,11 @@ const createOAuthUser = async ({ id, email, passwordHash, fullName, avatarUrl })
   return userRepository.createOAuthDeveloper({ id, email, passwordHash, fullName, avatarUrl });
 };
 
-const markGoogleVerified = async (id) => {
-  return userRepository.markGoogleVerified(id);
+const markOAuthVerified = async (id) => {
+  return userRepository.markOAuthVerified(id);
 };
+
+const markGoogleVerified = markOAuthVerified;
 
 const updateDeveloperAccount = async (id, updates) => {
   return userRepository.updateDeveloperAccount(id, updates);
@@ -94,5 +96,6 @@ module.exports = {
   updateApiKeyHash,
   register,
   createOAuthUser,
+  markOAuthVerified,
   markGoogleVerified,
 };
