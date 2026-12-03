@@ -67,6 +67,18 @@ const emailLoginExchangeSchema = Joi.object({
     }),
 }).unknown(false);
 
+const emailLoginOtpSchema = Joi.object({
+    email: email().required().messages({
+        'string.empty': 'Email is required',
+        'any.required': 'Email is required',
+    }),
+    otp: Joi.string().pattern(/^[A-Za-z0-9]{6}$/).required().messages({
+        'string.empty': 'OTP code is required',
+        'any.required': 'OTP code is required',
+        'string.pattern.base': 'OTP code must be 6 characters',
+    }),
+}).unknown(false);
+
 module.exports = {
     registerSchema,
     loginSchema,
@@ -74,4 +86,5 @@ module.exports = {
     resendVerificationSchema,
     emailLoginRequestSchema,
     emailLoginExchangeSchema,
+    emailLoginOtpSchema,
 };
