@@ -365,10 +365,11 @@ const sendPasswordResetSuccessEmail = async (to, userName = 'User') => {
 };
 
 // Send passwordless sign-in link email
-const sendEmailLoginLink = async (to, token, userName = 'Developer') => {
+const sendEmailLoginLink = async (to, token, otp, userName = 'Developer') => {
   const loginLink = `${getFrontendUrl()}/email-login?token=${encodeURIComponent(token)}`;
   const safeUserName = escapeHtml(userName);
   const safeLoginLink = escapeHtml(loginLink);
+  const safeOtp = escapeHtml(otp);
   const transporter = createTransporter();
 
   if (!transporter) {
@@ -411,19 +412,6 @@ const sendEmailLoginLink = async (to, token, userName = 'Developer') => {
           font-weight: 800;
           letter-spacing: -0.05em;
         }
-        .mark {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          width: 42px;
-          height: 42px;
-          margin-right: 10px;
-          border-radius: 12px;
-          color: #ffffff;
-          background: #111111;
-          font-size: 22px;
-          font-style: italic;
-        }
         h1 {
           margin: 52px 0 16px;
           color: #111827;
@@ -438,7 +426,24 @@ const sendEmailLoginLink = async (to, token, userName = 'Developer') => {
           font-size: 17px;
           line-height: 1.6;
         }
-        .button-wrap { margin: 36px 0 28px; }
+        .otp-card {
+          margin: 28px auto 0;
+          padding: 18px 24px;
+          max-width: 260px;
+          border-radius: 16px;
+          background: #f4f5f7;
+        }
+        .otp-label { color: #667085; font-size: 13px; }
+        .otp-code {
+          display: block;
+          margin-top: 8px;
+          color: #111827;
+          font-size: 28px;
+          font-weight: 800;
+          letter-spacing: 0.18em;
+        }
+        .option-note { margin-top: 28px; font-size: 14px; }
+        .button-wrap { margin: 18px 0 28px; }
         .button {
           display: inline-block;
           padding: 16px 32px;
@@ -474,11 +479,16 @@ const sendEmailLoginLink = async (to, token, userName = 'Developer') => {
     </head>
     <body>
       <div class="card">
-        <div class="brand"><span class="mark">K</span>KAIRO</div>
+        <div class="brand">KAIRO</div>
         <h1>Sign in to KAIRO</h1>
-        <p>Hello <strong>${safeUserName}</strong>, click the button below to finish signing in. This link expires in 10 minutes.</p>
+        <p>Hello <strong>${safeUserName}</strong>, choose either option below to sign in to KAIRO. Both options expire in 10 minutes.</p>
+        <div class="otp-card">
+          <span class="otp-label">Continue with OTP code</span>
+          <strong class="otp-code">${safeOtp}</strong>
+        </div>
+        <p class="option-note">Or click the button to sign in automatically.</p>
         <div class="button-wrap">
-          <a href="${safeLoginLink}" class="button">Sign in</a>
+          <a href="${safeLoginLink}" class="button">Sign in to KAIRO</a>
         </div>
         <p class="expiry">If you did not request this email, you can safely ignore it.</p>
         <div class="footer">
