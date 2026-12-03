@@ -194,6 +194,30 @@ class UserRepository extends BaseRepository {
     return result;
   }
 
+  async createOAuthDeveloper({ id, email, passwordHash, fullName, avatarUrl = null }) {
+    await this.query(
+      `INSERT INTO users (
+        id, email, password_hash, full_name, avatar_url, role,
+        is_active, is_verified, verification_token, verification_expires
+      ) VALUES (?, ?, ?, ?, ?, 'DEVELOPER', 1, 1, NULL, NULL)`,
+      [id, email, passwordHash, fullName, avatarUrl],
+    );
+  }
+
+  async markGoogleVerified(id) {
+    await this.query(
+      `UPDATE users
+       SET is_verified = 1,
+           verification_token = NULL,
+           verification_expires = NULL
+       WHERE id = ?
+         AND role = 'DEVELOPER'
+         AND is_active = 1
+         AND deleted_at IS NULL`,
+      [id],
+    );
+  }
+
   async verifyEmail(userId) {
     const [result] = await this.query(
       `UPDATE users
