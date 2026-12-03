@@ -250,6 +250,22 @@ const exchangeEmailLogin = async (req, res, next) => {
     }
 };
 
+const verifyEmailLoginOtp = async (req, res, next) => {
+    try {
+        const result = await emailLoginService.verifyLoginOtp({
+            email: req.body?.email,
+            otp: req.body?.otp,
+        });
+        res.set({
+            'Cache-Control': 'no-store',
+            Pragma: 'no-cache',
+        });
+        return sendResponse(res, 200, true, 'Email OTP sign-in successful', result);
+    } catch (error) {
+        return next(error);
+    }
+};
+
 module.exports = {
     createAccount,
     listAccounts,
@@ -264,6 +280,7 @@ module.exports = {
     login,
     requestEmailLogin,
     exchangeEmailLogin,
+    verifyEmailLoginOtp,
     verifyEmail,
     resendVerification,
     logout,
