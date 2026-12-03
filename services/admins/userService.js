@@ -2,7 +2,7 @@
 
 const userModel = require('../../models/admins/userModel');
 
-const listUsers = async () => userModel.listUsers();
+const listUsers = async (pagination) => userModel.listUsers(pagination);
 
 module.exports = {
     listUsers,
