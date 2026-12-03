@@ -341,27 +341,7 @@ const createApiKey = async (userId) => {
 const jwt = require('jsonwebtoken');
 const { getJwtConfig } = require('../../configs/jwt');
 
-const login = async (email, password) => {
-    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    const user = normalizedEmail ? await developerModel.findUserByEmail(normalizedEmail) : null;
-    let isPasswordValid = false;
-
-    if (user && user.password_hash && typeof password === 'string') {
-        isPasswordValid = await verifyPassword(password, user.password_hash);
-    }
-
-    if (!isPasswordValid || user.role !== 'DEVELOPER') {
-        const error = new Error('Invalid email or password');
-        error.code = 'INVALID_CREDENTIALS';
-        throw error;
-    }
-
-    if (Number(user.is_active) !== 1) {
-        const error = new Error('Your account is inactive');
-        error.code = 'ACCOUNT_INACTIVE';
-        throw error;
-    }
-
+const createSession = async (user) => {
     const { secret, algorithm, issuer, audience, expiresIn } = getJwtConfig();
     const token = jwt.sign(
         {
@@ -395,6 +375,30 @@ const login = async (email, password) => {
     };
 };
 
+const login = async (email, password) => {
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const user = normalizedEmail ? await developerModel.findUserByEmail(normalizedEmail) : null;
+    let isPasswordValid = false;
+
+    if (user && user.password_hash && typeof password === 'string') {
+        isPasswordValid = await verifyPassword(password, user.password_hash);
+    }
+
+    if (!isPasswordValid || user.role !== 'DEVELOPER') {
+        const error = new Error('Invalid email or password');
+        error.code = 'INVALID_CREDENTIALS';
+        throw error;
+    }
+
+    if (Number(user.is_active) !== 1) {
+        const error = new Error('Your account is inactive');
+        error.code = 'ACCOUNT_INACTIVE';
+        throw error;
+    }
+
+    return createSession(user);
+};
+
 module.exports = {
     createAccount,
     register,
@@ -405,6 +409,7 @@ module.exports = {
     updateAvatar,
     deleteAvatar,
     login,
+    createSession,
     verifyEmail,
     resendVerificationEmail,
     logout,
