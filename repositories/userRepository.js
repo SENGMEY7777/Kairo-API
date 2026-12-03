@@ -204,7 +204,7 @@ class UserRepository extends BaseRepository {
     );
   }
 
-  async markGoogleVerified(id) {
+  async markOAuthVerified(id) {
     await this.query(
       `UPDATE users
        SET is_verified = 1,
@@ -228,6 +228,10 @@ class UserRepository extends BaseRepository {
       [userId]
     );
     return result.affectedRows > 0;
+  }
+
+  async markGoogleVerified(id) {
+    return this.markOAuthVerified(id);
   }
 
   async updateVerificationToken(userId, token, expires) {
