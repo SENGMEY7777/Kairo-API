@@ -53,9 +53,25 @@ const resendVerificationSchema = Joi.object({
     }),
 }).unknown(false);
 
+const emailLoginRequestSchema = Joi.object({
+    email: email().required().messages({
+        'string.empty': 'Email is required',
+        'any.required': 'Email is required',
+    }),
+}).unknown(false);
+
+const emailLoginExchangeSchema = Joi.object({
+    token: verificationToken().required().messages({
+        'string.empty': 'Sign-in token is required',
+        'any.required': 'Sign-in token is required',
+    }),
+}).unknown(false);
+
 module.exports = {
     registerSchema,
     loginSchema,
     verificationTokenSchema,
     resendVerificationSchema,
+    emailLoginRequestSchema,
+    emailLoginExchangeSchema,
 };
