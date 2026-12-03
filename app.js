@@ -53,6 +53,7 @@ const io = initializeWebSocket(server);
 app.set('io', io);
 const authRoutes = require('./routes/admins/authRoutes');
 const approveRoutes = require('./routes/admins/approveRoutes');
+const adminUserRoutes = require('./routes/admins/userRoutes');
 const developersRoutes = require('./routes/developers/developerRoute');
 const workflowRoutes = require('./routes/workflow/workflowRoute');
 const chatRoutes = require('./routes/chatRoute');
@@ -154,6 +155,7 @@ app.get('/stream.html', (req, res) => {
 });
 app.use('/api/v1/admin/auth', authRoutes);
 app.use('/api/v1/admin/approvals', approveRoutes);
+app.use('/api/v1/admin', adminUserRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/developers', developersRoutes);
 app.use('/api/v1/developer/auth', developersRoutes);
