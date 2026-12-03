@@ -364,9 +364,138 @@ const sendPasswordResetSuccessEmail = async (to, userName = 'User') => {
   });
 };
 
+// Send passwordless sign-in link email
+const sendEmailLoginLink = async (to, token, userName = 'Developer') => {
+  const loginLink = `${getFrontendUrl()}/email-login?token=${encodeURIComponent(token)}`;
+  const safeUserName = escapeHtml(userName);
+  const safeLoginLink = escapeHtml(loginLink);
+  const transporter = createTransporter();
+
+  if (!transporter) {
+    return handleMissingTransporter();
+  }
+
+  return safeSendMail(transporter, {
+    from: getFromHeader(),
+    to,
+    subject: 'Your KAIRO sign-in link',
+    html: `
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>Sign in to KAIRO</title>
+      <style>
+        body {
+          margin: 0;
+          padding: 32px 16px;
+          background: #f4f5f7;
+          color: #111827;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+        .card {
+          width: 100%;
+          max-width: 680px;
+          margin: 0 auto;
+          padding: 56px 48px 44px;
+          box-sizing: border-box;
+          border: 1px solid #e5e7eb;
+          border-radius: 24px;
+          background: #ffffff;
+          text-align: center;
+        }
+        .brand {
+          color: #111827;
+          font-size: 28px;
+          font-weight: 800;
+          letter-spacing: -0.05em;
+        }
+        .mark {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 42px;
+          height: 42px;
+          margin-right: 10px;
+          border-radius: 12px;
+          color: #ffffff;
+          background: #111111;
+          font-size: 22px;
+          font-style: italic;
+        }
+        h1 {
+          margin: 52px 0 16px;
+          color: #111827;
+          font-size: 36px;
+          line-height: 1.15;
+          letter-spacing: -0.04em;
+        }
+        p {
+          margin: 0 auto;
+          max-width: 520px;
+          color: #667085;
+          font-size: 17px;
+          line-height: 1.6;
+        }
+        .button-wrap { margin: 36px 0 28px; }
+        .button {
+          display: inline-block;
+          padding: 16px 32px;
+          border-radius: 999px;
+          color: #ffffff !important;
+          background: #111111;
+          font-size: 17px;
+          font-weight: 700;
+          text-decoration: none;
+        }
+        .expiry { color: #667085; font-size: 14px; }
+        .footer {
+          margin-top: 42px;
+          padding-top: 24px;
+          border-top: 1px solid #eef0f3;
+          color: #98a2b3;
+          font-size: 12px;
+          line-height: 1.6;
+        }
+        .link-alt {
+          display: block;
+          margin-top: 12px;
+          color: #98a2b3;
+          font-size: 11px;
+          word-break: break-all;
+        }
+        @media only screen and (max-width: 560px) {
+          body { padding: 12px 8px; }
+          .card { padding: 40px 22px 32px; border-radius: 18px; }
+          h1 { margin-top: 40px; font-size: 30px; }
+        }
+      </style>
+    </head>
+    <body>
+      <div class="card">
+        <div class="brand"><span class="mark">K</span>KAIRO</div>
+        <h1>Sign in to KAIRO</h1>
+        <p>Hello <strong>${safeUserName}</strong>, click the button below to finish signing in. This link expires in 10 minutes.</p>
+        <div class="button-wrap">
+          <a href="${safeLoginLink}" class="button">Sign in</a>
+        </div>
+        <p class="expiry">If you did not request this email, you can safely ignore it.</p>
+        <div class="footer">
+          <div>KAIRO AI · Secure workspace for autonomous workflows</div>
+          <span class="link-alt">Trouble with the button? Copy and paste this URL into your browser:<br>${safeLoginLink}</span>
+        </div>
+      </div>
+    </body>
+    </html>
+    `,
+  });
+};
+
 module.exports = {
   sendVerificationEmail,
   sendOTPEmail,
   sendResetLinkEmail,
   sendPasswordResetSuccessEmail,
+  sendEmailLoginLink,
 };
