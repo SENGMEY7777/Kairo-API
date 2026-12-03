@@ -20,6 +20,7 @@ const {
     resendVerificationSchema,
     emailLoginRequestSchema,
     emailLoginExchangeSchema,
+    emailLoginOtpSchema,
 } = require('../../validators/developer/authValidator');
 const {
     forgotPasswordSchema,
@@ -39,6 +40,7 @@ router.post('/register', authAttemptLimiter, validate(registerSchema), developer
 router.post('/login', authAttemptLimiter, validate(loginSchema), developerController.login);
 router.post('/login-link', authAttemptLimiter, validate(emailLoginRequestSchema), developerController.requestEmailLogin);
 router.post('/email-login/exchange', authAttemptLimiter, validate(emailLoginExchangeSchema), developerController.exchangeEmailLogin);
+router.post('/email-login/verify-otp', authAttemptLimiter, validate(emailLoginOtpSchema), developerController.verifyEmailLoginOtp);
 router.post('/forgot-password', passwordResetRequestLimiter, validate(forgotPasswordSchema), passwordResetController.forgotPassword);
 router.post('/reset-password', passwordResetCompleteLimiter, validate(resetPasswordSchema), passwordResetController.resetPassword);
 router.post('/send-otp', passwordResetRequestLimiter, validate(forgotPasswordOtpSchema), passwordResetController.forgotPasswordOtp);
