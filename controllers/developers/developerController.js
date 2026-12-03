@@ -1,6 +1,7 @@
 'use strict';
 
 const developerService = require('../../services/developers/developerService');
+const emailLoginService = require('../../services/developers/emailLoginService');
 const sendResponse = require('../../utils/responseHelper');
 
 const createAccount = async (req, res, next) => {
@@ -218,6 +219,37 @@ const login = async (req, res, next) => {
     }
 };
 
+const requestEmailLogin = async (req, res, next) => {
+    try {
+        const result = await emailLoginService.requestLoginLink({
+            email: req.body?.email,
+            requestedIp: req.ip,
+            userAgent: req.get('user-agent'),
+        });
+
+        res.set({
+            'Cache-Control': 'no-store',
+            Pragma: 'no-cache',
+        });
+        return sendResponse(res, 202, true, result.message, { status: 'accepted' });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const exchangeEmailLogin = async (req, res, next) => {
+    try {
+        const result = await emailLoginService.exchangeLoginToken(req.body?.token);
+        res.set({
+            'Cache-Control': 'no-store',
+            Pragma: 'no-cache',
+        });
+        return sendResponse(res, 200, true, 'Email sign-in successful', result);
+    } catch (error) {
+        return next(error);
+    }
+};
+
 module.exports = {
     createAccount,
     listAccounts,
@@ -230,6 +262,8 @@ module.exports = {
     deleteAvatar,
     register,
     login,
+    requestEmailLogin,
+    exchangeEmailLogin,
     verifyEmail,
     resendVerification,
     logout,
