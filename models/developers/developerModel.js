@@ -38,6 +38,14 @@ const register = async (body, passwordHash, id, verificationToken, verificationE
   });
 };
 
+const createOAuthUser = async ({ id, email, passwordHash, fullName, avatarUrl }) => {
+  return userRepository.createOAuthDeveloper({ id, email, passwordHash, fullName, avatarUrl });
+};
+
+const markGoogleVerified = async (id) => {
+  return userRepository.markGoogleVerified(id);
+};
+
 const updateDeveloperAccount = async (id, updates) => {
   return userRepository.updateDeveloperAccount(id, updates);
 };
@@ -85,4 +93,6 @@ module.exports = {
   revokeUserTokens,
   updateApiKeyHash,
   register,
+  createOAuthUser,
+  markGoogleVerified,
 };
