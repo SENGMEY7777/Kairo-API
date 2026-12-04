@@ -3,6 +3,7 @@ const {Server} = require('socket.io');
 
 const authModel = require('../models/admins/authModel');
 const workflowModel = require('../models/workflow/workflowModel');
+const {isPrivilegedRole} = require('../configs/permissions');
 const {getJwtConfig} = require('../configs/jwt');
 const {getCorsOrigins} = require('../configs/env');
 const {skGeminiStream} = require('../configs/llm');
@@ -56,8 +57,7 @@ const authenticateSocket = async (socket, next) => {
 };
 
 const canAccessRun = async (socket, runId) => {
-    const role = String(socket.user.role || '').toUpperCase();
-    const isPrivileged = ['ADMIN', 'OPERATOR'].includes(role);
+    const isPrivileged = isPrivilegedRole(socket.user.role);
 
     return workflowModel.getExecutionById(
         runId,
