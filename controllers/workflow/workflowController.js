@@ -3,8 +3,10 @@ const workflowService = require('../../services/workflow/workflowService');
 const sendResponse = require('../../utils/responseHelper');
 const logger = require('../../utils/logger');
 const {emitWorkflowEvent} = require('../../core/telemetry');
+const {isPrivilegedRole} = require('../../configs/permissions');
 
 const hasRemoteProjectUrl = (goalPrompt) => /https?:\/\/[^\s]+/i.test(String(goalPrompt || ''));
+const canAccessAllUsers = (req) => isPrivilegedRole(req.user?.role);
 
 const create = async (req, res, next) => {
     try {
@@ -22,7 +24,9 @@ const create = async (req, res, next) => {
 
 const list = async (req, res, next) => {
     try {
-        const workflows = await workflowService.list(req.user.id);
+        const workflows = await workflowService.list(req.user.id, {
+            includeAllUsers: canAccessAllUsers(req),
+        });
 
         return sendResponse(res, 200, true, 'Workflows retrieved successfully', workflows);
     } catch (error) {
@@ -62,6 +66,7 @@ const runWorkflow = async (req, res, next) => {
                         || (body.projectContext?.name ? `Desktop/${body.projectContext.name}` : ''))
                 || (body.projectName ? `Desktop/${body.projectName}` : ''),
             userId: req.user.id,
+            includeAllUsers: canAccessAllUsers(req),
             io: req.app.get('io'),
             isAborted: () => clientDisconnected || req.aborted === true,
         });
@@ -72,6 +77,7 @@ const runWorkflow = async (req, res, next) => {
                 await workflowService.cancelRun({
                     runId: result.runId,
                     userId: req.user.id,
+                    includeAllUsers: canAccessAllUsers(req),
                     reason: 'Client aborted request before execution',
                 }).catch(() => {});
             }
@@ -146,6 +152,7 @@ const runWorkflowStream = async (req, res) => {
                         || (body.projectContext?.name ? `Desktop/${body.projectContext.name}` : ''))
                 || (body.projectName ? `Desktop/${body.projectName}` : ''),
             userId: req.user.id,
+            includeAllUsers: canAccessAllUsers(req),
             io: streamIo,
         });
 
@@ -178,7 +185,9 @@ const runWorkflowStream = async (req, res) => {
 
 const listRuns = async (req, res, next) => {
     try {
-        const runs = await workflowService.listRuns(req.user.id);
+        const runs = await workflowService.listRuns(req.user.id, {
+            includeAllUsers: canAccessAllUsers(req),
+        });
 
         return sendResponse(res, 200, true, 'Workflow runs retrieved successfully', runs);
     } catch (error) {
@@ -188,7 +197,9 @@ const listRuns = async (req, res, next) => {
 
 const getWorkflowRun = async (req, res, next) => {
     try {
-        const run = await workflowService.getWorkflowRun(req.params.runId, req.user.id);
+        const run = await workflowService.getWorkflowRun(req.params.runId, req.user.id, {
+            includeAllUsers: canAccessAllUsers(req),
+        });
 
         return sendResponse(res, 200, true, 'Workflow run retrieved successfully', run);
     } catch (error) {
@@ -202,6 +213,7 @@ const cancelWorkflow = async (req, res, next) => {
             runId: req.params.runId,
             userId: req.user.id,
             reason: 'Workflow cancelled by user',
+            includeAllUsers: canAccessAllUsers(req),
         });
         const io = req.app.get('io');
 
@@ -231,7 +243,9 @@ const cancelWorkflow = async (req, res, next) => {
 
 const deleteWorkflowRun = async (req, res, next) => {
     try {
-        const result = await workflowService.deleteRun(req.params.runId, req.user.id);
+        const result = await workflowService.deleteRun(req.params.runId, req.user.id, {
+            includeAllUsers: canAccessAllUsers(req),
+        });
         return sendResponse(res, 200, true, 'Workflow run deleted successfully', result);
     } catch (error) {
         return next(error);
