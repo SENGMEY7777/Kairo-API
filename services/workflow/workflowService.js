@@ -156,15 +156,26 @@ const create = async ({title, description, systemPrompt, userId}) => {
     return workflow;
 }
 
-const list = async (userId) => {
-    return workflowModel.listWorkflowsByUser(userId);
+const list = async (userId, { includeAllUsers = false } = {}) => {
+    return workflowModel.listWorkflows(includeAllUsers ? null : userId);
 }
 
-const runWorkflow = async ({runId, workflowId, goalPrompt, images = [], projectContext, localDestination, userId, io = null, isAborted = null}) => {
+const runWorkflow = async ({
+    runId,
+    workflowId,
+    goalPrompt,
+    images = [],
+    projectContext,
+    localDestination,
+    userId,
+    includeAllUsers = false,
+    io = null,
+    isAborted = null,
+}) => {
     let executionRun;
 
     if (runId) {
-        executionRun = await workflowModel.getExecutionById(runId, userId);
+        executionRun = await workflowModel.getExecutionById(runId, includeAllUsers ? null : userId);
 
         if (!executionRun) {
             const error = new Error('Workflow run not found');
@@ -204,7 +215,7 @@ const runWorkflow = async ({runId, workflowId, goalPrompt, images = [], projectC
         }
 
         if (workflowId) {
-            const workflow = await workflowModel.getWorkflowById(workflowId, userId);
+            const workflow = await workflowModel.getWorkflowById(workflowId, includeAllUsers ? null : userId);
 
             if (!workflow) {
                 const error = new Error('Workflow not found');
@@ -243,7 +254,7 @@ const runWorkflow = async ({runId, workflowId, goalPrompt, images = [], projectC
         executionRun,
         images,
         localDestination: resolvedLocalDestination,
-        userId,
+        userId: executionRun.user_id || userId,
         io,
         isAborted,
     });
@@ -258,12 +269,12 @@ const runWorkflow = async ({runId, workflowId, goalPrompt, images = [], projectC
     };
 }
 
-const listRuns = async (userId) => {
-    return workflowModel.listExecutionRunsByUser(userId);
+const listRuns = async (userId, { includeAllUsers = false } = {}) => {
+    return workflowModel.listExecutionRuns(includeAllUsers ? null : userId);
 }
 
-const getWorkflowRun = async (runId, userId) => {
-    const executionRun = await workflowModel.getExecutionById(runId, userId);
+const getWorkflowRun = async (runId, userId, { includeAllUsers = false } = {}) => {
+    const executionRun = await workflowModel.getExecutionById(runId, includeAllUsers ? null : userId);
 
     if (!executionRun) {
         const error = new Error('Workflow run not found');
@@ -285,8 +296,15 @@ const getWorkflowRun = async (runId, userId) => {
     };
 }
 
-const cancelRun = async ({runId, userId, reason = 'Workflow cancelled by user'}) => {
-    const result = await workflowModel.cancelExecutionRun(runId, userId, reason);
+const cancelRun = async ({
+    runId,
+    userId,
+    reason = 'Workflow cancelled by user',
+    includeAllUsers = false,
+}) => {
+    const result = await workflowModel.cancelExecutionRun(runId, userId, reason, {
+        allowAnyUser: includeAllUsers,
+    });
 
     if (!result.run) {
         const error = new Error('Workflow run not found');
@@ -307,9 +325,11 @@ const cancelRun = async ({runId, userId, reason = 'Workflow cancelled by user'})
     };
 };
 
-const deleteRun = async (runId, userId) => {
+const deleteRun = async (runId, userId, { includeAllUsers = false } = {}) => {
     cancelActiveRun(runId);
-    const deleted = await workflowModel.deleteExecutionRunById(runId, userId);
+    const deleted = await workflowModel.deleteExecutionRunById(runId, userId, {
+        allowAnyUser: includeAllUsers,
+    });
     if (!deleted) {
         const error = new Error('Workflow run not found');
         error.code = 'RUN_NOT_FOUND';
