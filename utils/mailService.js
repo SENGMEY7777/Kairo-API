@@ -479,7 +479,6 @@ const sendEmailLoginLink = async (to, token, otp, userName = 'Developer') => {
     </head>
     <body>
       <div class="card">
-        <div class="brand">KAIRO</div>
         <h1>Sign in to KAIRO</h1>
         <p>Hello <strong>${safeUserName}</strong>, choose either option below to sign in to KAIRO. Both options expire in 10 minutes.</p>
         <div class="otp-card">
