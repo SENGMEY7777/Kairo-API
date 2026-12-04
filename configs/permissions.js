@@ -7,6 +7,8 @@ const ROLES = Object.freeze({
     VIEWER: 'VIEWER',
 });
 
+const PRIVILEGED_ROLES = Object.freeze([ROLES.ADMIN, ROLES.OPERATOR]);
+
 const ACTIONS = Object.freeze({
     CREATE: 'create',
     READ: 'read',
@@ -44,6 +46,7 @@ const ROLE_PERMISSIONS = Object.freeze({
 });
 
 const normalizeRole = (role) => String(role || '').trim().toUpperCase();
+const isPrivilegedRole = (role) => PRIVILEGED_ROLES.includes(normalizeRole(role));
 const normalizeAction = (action) => String(action || '').trim().toLowerCase();
 
 const getPermission = (role, action) => (
@@ -55,8 +58,10 @@ const hasPermission = (role, action) => Boolean(getPermission(role, action));
 module.exports = {
     ACTIONS,
     ROLES,
+    PRIVILEGED_ROLES,
     ROLE_PERMISSIONS,
     getPermission,
     hasPermission,
+    isPrivilegedRole,
     normalizeRole,
 };
