@@ -18,29 +18,43 @@ const create = async ({id, title, description = null, systemPrompt, userId}) => 
     return rows[0];
 }
 
-const listWorkflowsByUser = async (userId) => {
-    const [rows] = await pool.query(
-        `SELECT id, user_id, title, description, system_prompt, is_active, created_at, updated_at
-         FROM workflows
-         WHERE user_id = ?
-           AND is_active = 1
-         ORDER BY created_at DESC`,
-        [userId],
-    );
+const listWorkflows = async (userId = null) => {
+    let sql = `
+        SELECT id, user_id, title, description, system_prompt, is_active, created_at, updated_at
+        FROM workflows
+        WHERE is_active = 1`;
+    const values = [];
+
+    if (userId) {
+        sql += ' AND user_id = ?';
+        values.push(userId);
+    }
+
+    sql += ' ORDER BY created_at DESC';
+
+    const [rows] = await pool.query(sql, values);
 
     return rows;
 }
 
-const getWorkflowById = async (id, userId) => {
-    const [rows] = await pool.query(
-        `SELECT id, user_id, title, description, system_prompt, is_active, created_at, updated_at
-         FROM workflows
-         WHERE id = ?
-           AND user_id = ?
-           AND is_active = 1
-         LIMIT 1`,
-        [id, userId],
-    );
+const listWorkflowsByUser = async (userId) => listWorkflows(userId);
+
+const getWorkflowById = async (id, userId = null) => {
+    let sql = `
+        SELECT id, user_id, title, description, system_prompt, is_active, created_at, updated_at
+        FROM workflows
+        WHERE id = ?
+          AND is_active = 1`;
+    const values = [id];
+
+    if (userId) {
+        sql += ' AND user_id = ?';
+        values.push(userId);
+    }
+
+    sql += ' LIMIT 1';
+
+    const [rows] = await pool.query(sql, values);
 
     return rows[0];
 }
@@ -103,8 +117,10 @@ const updateExecutionRunStatus = async (id, status, extra = {}) => {
     return result;
 }
 
-const cancelExecutionRun = async (id, userId, reason = 'Workflow cancelled by user') => {
+const cancelExecutionRun = async (id, userId, reason = 'Workflow cancelled by user', { allowAnyUser = false } = {}) => {
     const connection = await pool.getConnection();
+    const runScopeClause = allowAnyUser ? 'id = ?' : 'id = ? AND user_id = ?';
+    const runScopeParams = allowAnyUser ? [id] : [id, userId];
 
     try {
         await connection.beginTransaction();
@@ -112,10 +128,10 @@ const cancelExecutionRun = async (id, userId, reason = 'Workflow cancelled by us
         const [runRows] = await connection.query(
             `SELECT id, user_id, status
              FROM execution_runs
-             WHERE id = ? AND user_id = ?
+             WHERE ${runScopeClause}
              LIMIT 1
              FOR UPDATE`,
-            [id, userId],
+            runScopeParams,
         );
         const run = runRows[0];
 
@@ -132,8 +148,8 @@ const cancelExecutionRun = async (id, userId, reason = 'Workflow cancelled by us
         await connection.query(
             `UPDATE execution_runs
              SET status = 'CANCELLED', completed_at = NOW()
-             WHERE id = ? AND user_id = ?`,
-            [id, userId],
+             WHERE ${runScopeClause}`,
+            runScopeParams,
         );
 
         await connection.query(
@@ -164,7 +180,7 @@ const cancelExecutionRun = async (id, userId, reason = 'Workflow cancelled by us
 
         await connection.commit();
         return {
-            run: await getExecutionById(id, userId),
+            run: await getExecutionById(id, allowAnyUser ? null : userId),
             updated: true,
         };
     } catch (error) {
@@ -196,17 +212,28 @@ const incrementExecutionRunUsage = async (id, {totalTokens = 0, totalCostUsd = 0
     return result;
 }
 
-const listExecutionRunsByUser = async (userId) => {
-    const [rows] = await pool.query(
-        `SELECT id, workflow_id, goal_prompt, status, started_at, completed_at, total_tokens, total_cost_usd, created_at
-         FROM execution_runs
-         WHERE user_id = ?
-         ORDER BY created_at DESC`,
-        [userId],
-    );
+const listExecutionRuns = async (userId = null) => {
+    let sql = `
+        SELECT er.id, er.workflow_id, er.user_id, er.goal_prompt, er.status, er.started_at, er.completed_at,
+               er.total_tokens, er.total_cost_usd, er.created_at,
+               u.full_name AS user_name, u.email AS user_email
+        FROM execution_runs er
+        LEFT JOIN users u ON u.id = er.user_id`;
+    const values = [];
+
+    if (userId) {
+        sql += ' WHERE er.user_id = ?';
+        values.push(userId);
+    }
+
+    sql += ' ORDER BY er.created_at DESC';
+
+    const [rows] = await pool.query(sql, values);
 
     return rows;
 }
+
+const listExecutionRunsByUser = async (userId) => listExecutionRuns(userId);
 
 const createExecutionLog = async ({id, runId, level = 'INFO', source = 'SYSTEM', message}) => {
     await pool.query(
@@ -366,10 +393,13 @@ const bulkInsertTaskNodes = async (tasks) => {
     return result;
 }
 
-const deleteExecutionRunById = async (runId, userId) => {
+const deleteExecutionRunById = async (runId, userId, { allowAnyUser = false } = {}) => {
+    const runScopeClause = allowAnyUser ? 'id = ?' : 'id = ? AND user_id = ?';
+    const runScopeParams = allowAnyUser ? [runId] : [runId, userId];
+
     const [runs] = await pool.query(
-        `SELECT id FROM execution_runs WHERE id = ? AND user_id = ?`,
-        [runId, userId],
+        `SELECT id FROM execution_runs WHERE ${runScopeClause}`,
+        runScopeParams,
     );
     if (!runs.length) return false;
 
@@ -391,8 +421,8 @@ const deleteExecutionRunById = async (runId, userId) => {
     await pool.query(`DELETE FROM execution_logs WHERE run_id = ?`, [runId]);
 
     const [result] = await pool.query(
-        `DELETE FROM execution_runs WHERE id = ? AND user_id = ?`,
-        [runId, userId],
+        `DELETE FROM execution_runs WHERE ${runScopeClause}`,
+        runScopeParams,
     );
 
     return result.affectedRows > 0;
@@ -400,6 +430,7 @@ const deleteExecutionRunById = async (runId, userId) => {
 
 module.exports = {
     create,
+    listWorkflows,
     listWorkflowsByUser,
     getWorkflowById,
     createExecutionRun,
@@ -407,6 +438,7 @@ module.exports = {
     cancelExecutionRun,
     incrementExecutionRunUsage,
     getExecutionById,
+    listExecutionRuns,
     listExecutionRunsByUser,
     deleteExecutionRunById,
     createExecutionLog,
