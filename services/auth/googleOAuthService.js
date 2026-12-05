@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const jwt = require('jsonwebtoken');
 const developerModel = require('../../models/developers/developerModel');
+const { recordLoginEvent } = require('../../models/auth/loginActivityModel');
 const { hashPassword } = require('../../utils/password');
 const { getJwtConfig } = require('../../configs/jwt');
 const { getGoogleOAuthConfig } = require('../../configs/googleOAuth');
@@ -136,11 +137,19 @@ const findOrCreateDeveloper = async (profile) => {
     return user;
 };
 
-const signInWithGoogleCode = async (code) => {
+const signInWithGoogleCode = async (code, requestMeta = {}) => {
     if (!code) throw createOAuthError('Google authorization code is required', 'GOOGLE_CODE_REQUIRED');
     const accessToken = await requestGoogleToken(code);
     const profile = await requestGoogleProfile(accessToken);
     const user = await findOrCreateDeveloper(profile);
+    await recordLoginEvent({
+        userId: user.id,
+        email: user.email,
+        authMethod: 'GOOGLE',
+        status: 'SUCCESS',
+        ipAddress: requestMeta.ipAddress,
+        userAgent: requestMeta.userAgent,
+    });
     return createSession(user);
 };
 
