@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const emailLoginModel = require('../../models/developers/emailLoginModel');
+const { recordLoginEvent } = require('../../models/auth/loginActivityModel');
 const developerService = require('./developerService');
 const logger = require('../../utils/logger');
 const { sendEmailLoginLink } = require('../../utils/mailService');
@@ -77,14 +78,22 @@ const requestLoginLink = async ({ email, requestedIp, userAgent }) => {
     return { message: GENERIC_LOGIN_MESSAGE };
 };
 
-const verifyLoginOtp = async ({ email, otp }) => {
+const verifyLoginOtp = async ({ email, otp, ipAddress, userAgent }) => {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
     const record = await emailLoginModel.consumeLoginOtp({
-        email: String(email || '').trim().toLowerCase(),
+        email: normalizedEmail,
         otpHash: hashResetToken(String(otp || '').trim().toUpperCase()),
         maxAttempts: RESET_OTP_MAX_ATTEMPTS,
     });
 
     if (!record) {
+        await recordLoginEvent({
+            email: normalizedEmail || null,
+            authMethod: 'EMAIL_OTP',
+            status: 'FAILED',
+            ipAddress,
+            userAgent,
+        });
         const error = new Error('This OTP code is invalid or has expired.');
         error.code = 'INVALID_EMAIL_LOGIN_OTP';
         error.statusCode = 401;
@@ -92,20 +101,43 @@ const verifyLoginOtp = async ({ email, otp }) => {
     }
 
     if (record.role !== 'DEVELOPER' || Number(record.is_active) !== 1 || Number(record.is_verified) !== 1) {
+        await recordLoginEvent({
+            userId: record.id,
+            email: record.email,
+            authMethod: 'EMAIL_OTP',
+            status: 'FAILED',
+            ipAddress,
+            userAgent,
+        });
         const error = new Error('This account cannot use email sign-in.');
         error.code = 'EMAIL_LOGIN_NOT_ALLOWED';
         error.statusCode = 403;
         throw error;
     }
 
+    await recordLoginEvent({
+        userId: record.id,
+        email: record.email,
+        authMethod: 'EMAIL_OTP',
+        status: 'SUCCESS',
+        ipAddress,
+        userAgent,
+    });
+
     return developerService.createSession(record);
 };
 
-const exchangeLoginToken = async (token) => {
+const exchangeLoginToken = async (token, requestMeta = {}) => {
     const normalizedToken = String(token || '').trim();
     const record = await emailLoginModel.consumeLoginToken(hashResetToken(normalizedToken));
 
     if (!record) {
+        await recordLoginEvent({
+            authMethod: 'EMAIL_LINK',
+            status: 'FAILED',
+            ipAddress: requestMeta.ipAddress,
+            userAgent: requestMeta.userAgent,
+        });
         const error = new Error('This sign-in link is invalid or has expired.');
         error.code = 'INVALID_EMAIL_LOGIN_TOKEN';
         error.statusCode = 401;
@@ -113,11 +145,28 @@ const exchangeLoginToken = async (token) => {
     }
 
     if (record.role !== 'DEVELOPER' || Number(record.is_active) !== 1 || Number(record.is_verified) !== 1) {
+        await recordLoginEvent({
+            userId: record.id,
+            email: record.email,
+            authMethod: 'EMAIL_LINK',
+            status: 'FAILED',
+            ipAddress: requestMeta.ipAddress,
+            userAgent: requestMeta.userAgent,
+        });
         const error = new Error('This account cannot use email sign-in.');
         error.code = 'EMAIL_LOGIN_NOT_ALLOWED';
         error.statusCode = 403;
         throw error;
     }
+
+    await recordLoginEvent({
+        userId: record.id,
+        email: record.email,
+        authMethod: 'EMAIL_LINK',
+        status: 'SUCCESS',
+        ipAddress: requestMeta.ipAddress,
+        userAgent: requestMeta.userAgent,
+    });
 
     return developerService.createSession(record);
 };
