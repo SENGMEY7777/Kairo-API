@@ -137,6 +137,7 @@ const findOrCreateDeveloper = async (profile) => {
             throw createOAuthError('Your account is inactive', 'ACCOUNT_INACTIVE', 403);
         }
         await developerModel.markOAuthVerified(user.id);
+        await developerModel.updateOAuthAvatar(user.id, profile.avatarUrl || null);
         user = await developerModel.findUserByEmail(profile.email);
         return user;
     }
