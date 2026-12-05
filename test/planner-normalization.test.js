@@ -404,6 +404,48 @@ test('creates package.json before npm install for a new Desktop Node project', (
     assert.equal(installTask.dependencies.includes(packageTask.nodeKey), true);
 });
 
+test('keeps homepage image dependencies when the model adds a placeholder implicitly', () => {
+    const goalPrompt = 'Create a new landing page index.html for a Student Management System on my Desktop in a folder named "E-Book".';
+    const normalized = normalizePlan({
+        workflowTitle: 'E-Book',
+        summary: 'Create the landing page.',
+        tasks: [
+            {
+                nodeKey: 'create_project',
+                title: 'Create E-Book directory',
+                instruction: 'Create the E-Book directory on the Desktop.',
+                dependencies: [],
+                assignedTool: 'fileManager',
+                toolInput: {
+                    action: 'createDesktopDirectory',
+                    path: 'E-Book',
+                },
+            },
+            {
+                nodeKey: 'create_index',
+                title: 'Create index.html',
+                instruction: 'Create the landing page index.html.',
+                dependencies: ['create_project'],
+                assignedTool: 'fileManager',
+                toolInput: {
+                    action: 'createDesktopFile',
+                    path: 'E-Book/index.html',
+                    content: '<main><img src="{{imageUrl:homepage_product_image_1}}"></main>',
+                },
+            },
+        ],
+    }, {goalPrompt});
+
+    const indexTask = normalized.tasks.find((task) => task.toolInput?.path === 'E-Book/index.html');
+    const imageTask = normalized.tasks.find((task) => task.assignedTool === 'imageGenerator');
+
+    assert.ok(indexTask);
+    assert.ok(imageTask);
+    assert.match(indexTask.toolInput.content, /\{\{imageUrl:[A-Za-z0-9_-]+\}\}/);
+    assert.equal(indexTask.dependencies.includes(imageTask.nodeKey), true);
+    assert.equal(imageTask.toolInput.outputMode, 'url');
+});
+
 test('preserves repair tasks when the user explicitly requests a GitHub push', () => {
     const goalPrompt = 'Fix the bug in Desktop/Testing-Kairo, run the tests, then push the changes directly to GitHub.';
     const normalized = normalizePlan({
