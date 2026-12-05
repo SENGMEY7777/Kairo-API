@@ -1372,6 +1372,22 @@ const isDynamicHomepageImageRequest = (goalPrompt) => {
         && /\b(?:image|images|photo|photos|picture|pictures|logo|logos|icon|icons|banner|banners|url|urls|link|links|remote|external|cdn)\b/i.test(text);
 };
 
+const containsDynamicImagePlaceholder = (value) => {
+    if (typeof value === 'string') {
+        return /\{\{imageUrl:[A-Za-z0-9_-]+\}\}/.test(value);
+    }
+
+    if (!value || typeof value !== 'object') {
+        return false;
+    }
+
+    try {
+        return /\{\{imageUrl:[A-Za-z0-9_-]+\}\}/.test(JSON.stringify(value));
+    } catch (_) {
+        return false;
+    }
+};
+
 const isLogoRequest = (goalPrompt) => /\b(?:logo|logos|brand\s+mark|wordmark|logomark|favicon)\b/i.test(String(goalPrompt || ''));
 
 const createHomepageImagePrompt = (goalPrompt, index, {logo = false} = {}) => {
@@ -1435,16 +1451,20 @@ const injectHomepageImagePlaceholder = (content, goalPrompt, imagePrefix) => {
 };
 
 const ensureHomepageImageTasks = (tasks, goalPrompt) => {
-    if (!isDynamicHomepageImageRequest(goalPrompt)) {
-        return tasks;
-    }
-
     const indexTask = tasks.find((task) => {
         const taskPath = String(task.toolInput?.path || '').replace(/\\/g, '/');
         return /(?:^|\/)index\.html$/i.test(taskPath) || /\bindex\.html\b/i.test(`${task.title || ''} ${task.instruction || ''}`);
     });
 
     if (!indexTask) {
+        return tasks;
+    }
+
+    // A model-generated homepage may contain an image placeholder even when
+    // the user's prompt did not explicitly mention images. Keep the workflow
+    // self-contained in that case by generating the referenced dependency.
+    const hasDynamicImagePlaceholder = containsDynamicImagePlaceholder(indexTask.toolInput);
+    if (!isDynamicHomepageImageRequest(goalPrompt) && !hasDynamicImagePlaceholder) {
         return tasks;
     }
 
@@ -3784,9 +3804,19 @@ const normalizeNonImageTask = (task) => {
 const normalizeImageTasks = (tasks, goalPrompt) => {
     const imageGoal = IMAGE_INTENT_PATTERN.test(String(goalPrompt || ''));
     const remoteImageUrls = wantsRemoteImageUrls(goalPrompt);
+    const dynamicImageDependencyKeys = new Set();
+    tasks.forEach((candidate) => {
+        const serializedInput = containsDynamicImagePlaceholder(candidate.toolInput)
+            ? JSON.stringify(candidate.toolInput)
+            : '';
+        for (const match of serializedInput.matchAll(/\{\{imageUrl:([A-Za-z0-9_-]+)\}\}/g)) {
+            dynamicImageDependencyKeys.add(match[1]);
+        }
+    });
     const htmlSourceWithoutImages = isHtmlSourceRequest(goalPrompt)
         && !IMAGE_KEYWORD_PATTERN.test(String(goalPrompt || ''))
-        && !IMAGE_URL_INTENT_PATTERN.test(String(goalPrompt || ''));
+        && !IMAGE_URL_INTENT_PATTERN.test(String(goalPrompt || ''))
+        && dynamicImageDependencyKeys.size === 0;
 
     if (htmlSourceWithoutImages) {
         const removedImageTaskKeys = new Set();
@@ -3836,7 +3866,9 @@ const normalizeImageTasks = (tasks, goalPrompt) => {
                 prompt,
                 fileName: inferImageFileName(task, toolInput),
                 aspectRatio,
-                ...(remoteImageUrls ? {outputMode: 'url'} : {}),
+                ...(remoteImageUrls || dynamicImageDependencyKeys.has(task.nodeKey)
+                    ? {outputMode: 'url'}
+                    : {}),
             },
         };
     });
