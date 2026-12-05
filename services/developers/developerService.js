@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const developerModel = require('../../models/developers/developerModel');
+const { recordLoginEvent } = require('../../models/auth/loginActivityModel');
 const { sendVerificationEmail } = require('../../utils/mailService');
 const { PASSWORD_REGEX } = require('../../validators/commonValidator');
 const { hashPassword, verifyPassword } = require('../../utils/password');
@@ -375,7 +376,7 @@ const createSession = async (user) => {
     };
 };
 
-const login = async (email, password) => {
+const login = async (email, password, requestMeta = {}) => {
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const user = normalizedEmail ? await developerModel.findUserByEmail(normalizedEmail) : null;
     let isPasswordValid = false;
@@ -384,17 +385,42 @@ const login = async (email, password) => {
         isPasswordValid = await verifyPassword(password, user.password_hash);
     }
 
-    if (!isPasswordValid || user.role !== 'DEVELOPER') {
+    if (!isPasswordValid || !user || user.role !== 'DEVELOPER') {
+        await recordLoginEvent({
+            userId: user?.id || null,
+            email: normalizedEmail || null,
+            authMethod: 'PASSWORD',
+            status: 'FAILED',
+            ipAddress: requestMeta.ipAddress,
+            userAgent: requestMeta.userAgent,
+        });
         const error = new Error('Invalid email or password');
         error.code = 'INVALID_CREDENTIALS';
         throw error;
     }
 
     if (Number(user.is_active) !== 1) {
+        await recordLoginEvent({
+            userId: user.id,
+            email: user.email,
+            authMethod: 'PASSWORD',
+            status: 'FAILED',
+            ipAddress: requestMeta.ipAddress,
+            userAgent: requestMeta.userAgent,
+        });
         const error = new Error('Your account is inactive');
         error.code = 'ACCOUNT_INACTIVE';
         throw error;
     }
+
+    await recordLoginEvent({
+        userId: user.id,
+        email: user.email,
+        authMethod: 'PASSWORD',
+        status: 'SUCCESS',
+        ipAddress: requestMeta.ipAddress,
+        userAgent: requestMeta.userAgent,
+    });
 
     return createSession(user);
 };
