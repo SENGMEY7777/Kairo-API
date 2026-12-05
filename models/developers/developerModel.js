@@ -46,6 +46,10 @@ const markOAuthVerified = async (id) => {
   return userRepository.markOAuthVerified(id);
 };
 
+const updateOAuthAvatar = async (id, avatarUrl) => {
+  return userRepository.updateOAuthAvatar(id, avatarUrl);
+};
+
 const markGoogleVerified = markOAuthVerified;
 
 const updateDeveloperAccount = async (id, updates) => {
@@ -98,4 +102,5 @@ module.exports = {
   createOAuthUser,
   markOAuthVerified,
   markGoogleVerified,
+  updateOAuthAvatar,
 };
