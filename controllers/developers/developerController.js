@@ -212,7 +212,10 @@ const login = async (req, res, next) => {
             return next(error);
         }
 
-        const result = await developerService.login(email, password);
+        const result = await developerService.login(email, password, {
+            ipAddress: req.ip,
+            userAgent: req.get('user-agent'),
+        });
         return sendResponse(res, 200, true, 'Login successful', result);
     } catch (error) {
         return next(error);
@@ -239,7 +242,10 @@ const requestEmailLogin = async (req, res, next) => {
 
 const exchangeEmailLogin = async (req, res, next) => {
     try {
-        const result = await emailLoginService.exchangeLoginToken(req.body?.token);
+        const result = await emailLoginService.exchangeLoginToken(req.body?.token, {
+            ipAddress: req.ip,
+            userAgent: req.get('user-agent'),
+        });
         res.set({
             'Cache-Control': 'no-store',
             Pragma: 'no-cache',
@@ -255,6 +261,8 @@ const verifyEmailLoginOtp = async (req, res, next) => {
         const result = await emailLoginService.verifyLoginOtp({
             email: req.body?.email,
             otp: req.body?.otp,
+            ipAddress: req.ip,
+            userAgent: req.get('user-agent'),
         });
         res.set({
             'Cache-Control': 'no-store',
