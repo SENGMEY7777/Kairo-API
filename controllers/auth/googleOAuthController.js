@@ -56,7 +56,10 @@ const callback = async (req, res, next) => {
     }
 
     try {
-        const session = await googleOAuthService.signInWithGoogleCode(req.query.code);
+        const session = await googleOAuthService.signInWithGoogleCode(req.query.code, {
+            ipAddress: req.ip,
+            userAgent: req.get('user-agent'),
+        });
         const exchangeCode = googleOAuthService.createExchangeCode(session);
         const callbackUrl = new URL(config.frontendCallbackUrl);
         callbackUrl.searchParams.set('code', exchangeCode);
