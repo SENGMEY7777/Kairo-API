@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const jwt = require('jsonwebtoken');
 const developerModel = require('../../models/developers/developerModel');
+const { recordLoginEvent } = require('../../models/auth/loginActivityModel');
 const { hashPassword } = require('../../utils/password');
 const { getJwtConfig } = require('../../configs/jwt');
 const { getGithubOAuthConfig } = require('../../configs/githubOAuth');
@@ -163,11 +164,19 @@ const findOrCreateDeveloper = async (profile) => {
     return user;
 };
 
-const signInWithGithubCode = async (code) => {
+const signInWithGithubCode = async (code, requestMeta = {}) => {
     if (!code) throw createOAuthError('GitHub authorization code is required', 'GITHUB_CODE_REQUIRED');
     const accessToken = await requestGithubToken(code);
     const profile = await requestGithubProfile(accessToken);
     const user = await findOrCreateDeveloper(profile);
+    await recordLoginEvent({
+        userId: user.id,
+        email: user.email,
+        authMethod: 'GITHUB',
+        status: 'SUCCESS',
+        ipAddress: requestMeta.ipAddress,
+        userAgent: requestMeta.userAgent,
+    });
     return createSession(user);
 };
 
