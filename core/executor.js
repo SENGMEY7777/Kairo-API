@@ -689,7 +689,12 @@ const findImageUrl = (value) => {
     }
 
     if (typeof value === 'string') {
-        return /^https?:\/\//i.test(value.trim()) ? value.trim() : '';
+        const candidate = value.trim();
+        // Image generation can return either a remote URL or the constrained
+        // local workspace URL served by /workspaces/:runId/:fileName.
+        return /^(?:https?:\/\/|\/workspaces\/[A-Za-z0-9_-]+\/[^\s?#]+(?:\?[^\s#]*)?(?:#[^\s]*)?)$/i.test(candidate)
+            ? candidate
+            : '';
     }
 
     if (Array.isArray(value)) {
