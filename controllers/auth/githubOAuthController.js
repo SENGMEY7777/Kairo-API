@@ -54,7 +54,10 @@ const callback = async (req, res, next) => {
     }
 
     try {
-        const session = await githubOAuthService.signInWithGithubCode(req.query.code);
+        const session = await githubOAuthService.signInWithGithubCode(req.query.code, {
+            ipAddress: req.ip,
+            userAgent: req.get('user-agent'),
+        });
         const exchangeCode = githubOAuthService.createExchangeCode(session);
         const callbackUrl = new URL(config.frontendCallbackUrl);
         callbackUrl.searchParams.set('code', exchangeCode);
