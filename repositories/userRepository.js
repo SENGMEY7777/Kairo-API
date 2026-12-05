@@ -218,6 +218,21 @@ class UserRepository extends BaseRepository {
     );
   }
 
+  async updateOAuthAvatar(id, avatarUrl) {
+    if (!avatarUrl) return false;
+
+    const [result] = await this.query(
+      `UPDATE users
+       SET avatar_url = COALESCE(NULLIF(avatar_url, ''), ?)
+       WHERE id = ?
+         AND role = 'DEVELOPER'
+         AND is_active = 1
+         AND deleted_at IS NULL`,
+      [avatarUrl, id],
+    );
+    return result.affectedRows > 0;
+  }
+
   async verifyEmail(userId) {
     const [result] = await this.query(
       `UPDATE users
