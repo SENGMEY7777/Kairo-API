@@ -40,12 +40,27 @@ const listUsers = async ({page = 1, limit = 10, tzOffset} = {}) => {
     );
 
     const [pagedRows] = await pool.query(
-        `SELECT id, full_name, email, phone_number, gender, avatar_url, role,
-                is_active, is_verified, last_login_at, last_login_ip, created_at, updated_at
-         FROM users
-         WHERE role IN ('DEVELOPER', 'OPERATOR', 'VIEWER')
-           AND deleted_at IS NULL
-         ORDER BY created_at DESC
+        `SELECT u.id, u.full_name, u.email, u.phone_number, u.gender, u.avatar_url, u.role,
+                u.is_active, u.is_verified, u.last_login_at, u.last_login_ip, u.created_at, u.updated_at,
+                recent_activity.created_at AS last_activity_at,
+                recent_activity.auth_method AS last_activity_method,
+                recent_activity.status AS last_activity_status
+         FROM users u
+         LEFT JOIN (
+             SELECT latest.user_id, latest.auth_method, latest.status, latest.created_at
+             FROM user_login_logs latest
+             INNER JOIN (
+                 SELECT user_id, MAX(created_at) AS created_at
+                 FROM user_login_logs
+                 WHERE user_id IS NOT NULL
+                 GROUP BY user_id
+             ) newest
+               ON newest.user_id = latest.user_id
+              AND newest.created_at = latest.created_at
+         ) recent_activity ON recent_activity.user_id = u.id
+         WHERE u.role IN ('DEVELOPER', 'OPERATOR', 'VIEWER')
+           AND u.deleted_at IS NULL
+         ORDER BY u.created_at DESC
          LIMIT ? OFFSET ?`,
         [limit, offset],
     );
