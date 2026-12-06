@@ -692,7 +692,7 @@ const findImageUrl = (value) => {
         const candidate = value.trim();
         // Image generation can return either a remote URL or the constrained
         // local workspace URL served by /workspaces/:runId/:fileName.
-        return /^(?:https?:\/\/|\/workspaces\/[A-Za-z0-9_-]+\/[^\s?#]+(?:\?[^\s#]*)?(?:#[^\s]*)?)$/i.test(candidate)
+        return /^(?:https?:\/\/[^\s?#]+(?:\?[^\s#]*)?(?:#[^\s]*)?|\/workspaces\/[A-Za-z0-9_-]+\/[^\s?#]+(?:\?[^\s#]*)?(?:#[^\s]*)?)$/i.test(candidate)
             ? candidate
             : '';
     }
@@ -1572,6 +1572,80 @@ const normalizeSearchUrl = (href) => {
     }
 };
 
+const normalizeRemoteImageUrl = (value) => {
+    if (typeof value !== 'string' || !value.trim()) {
+        return '';
+    }
+
+    const decoded = value.trim()
+        .replace(/\\u0026/gi, '&')
+        .replace(/\\u003d/gi, '=')
+        .replace(/&amp;/gi, '&')
+        .replace(/&quot;/gi, '"')
+        .replace(/\\"/g, '"');
+
+    try {
+        const parsed = new URL(decoded);
+        return /^https?:$/i.test(parsed.protocol) ? parsed.toString() : '';
+    } catch (_) {
+        return '';
+    }
+};
+
+const extractMetaContent = (html, property) => {
+    const escapedProperty = property.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const patterns = [
+        new RegExp(`<meta[^>]+(?:property|name)=["']${escapedProperty}["'][^>]+content=["']([^"']+)["'][^>]*>`, 'i'),
+        new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${escapedProperty}["'][^>]*>`, 'i'),
+    ];
+
+    for (const pattern of patterns) {
+        const match = String(html || '').match(pattern);
+        const imageUrl = normalizeRemoteImageUrl(match?.[1]);
+        if (imageUrl) return imageUrl;
+    }
+
+    return '';
+};
+
+const parseImageSearchHtml = (html) => {
+    const source = String(html || '');
+    const urls = [];
+    const patterns = [
+        /["']murl["']\s*:\s*["'](https?:\/\/[^"']+)["']/gi,
+        /murl(?:&quot;|%22)\s*:\s*(?:&quot;|%22)(https?:\/\/.+?)(?:&quot;|%22)/gi,
+    ];
+
+    for (const pattern of patterns) {
+        let match;
+        while ((match = pattern.exec(source))) {
+            const imageUrl = normalizeRemoteImageUrl(match[1]);
+            if (imageUrl && !urls.includes(imageUrl)) urls.push(imageUrl);
+        }
+    }
+
+    return urls;
+};
+
+const scrapeImageSearchResults = async (results, maxResults) => {
+    const imageResults = [];
+    for (const result of results.slice(0, Math.min(5, Math.max(1, maxResults)))) {
+        try {
+            const pageResponse = await axios.get(result.url, {
+                headers: { 'User-Agent': 'KAIRO/1.0' },
+                timeout: 10000,
+                maxContentLength: 2 * 1024 * 1024,
+            });
+            const imageUrl = extractMetaContent(pageResponse.data, 'og:image')
+                || extractMetaContent(pageResponse.data, 'twitter:image');
+            if (imageUrl) imageResults.push({...result, imageUrl});
+        } catch (_) {
+            // Search results that block scraping are skipped; another result may work.
+        }
+    }
+    return imageResults;
+};
+
 const webSearch = async (input) => {
     const query = typeof input.query === 'string' ? input.query.trim() : '';
 
@@ -1583,8 +1657,12 @@ const webSearch = async (input) => {
         throw new Error('Search query cannot exceed 500 characters');
     }
 
+    const imageSearch = input.imageSearch === true || String(input.searchType || '').toLowerCase() === 'images';
+    const searchQuery = imageSearch && !/site:/i.test(query)
+        ? `site:unsplash.com/photos ${query}`
+        : query;
     const response = await axios.get('https://html.duckduckgo.com/html/', {
-        params: {q: query},
+        params: {q: searchQuery},
         headers: {
             'User-Agent': 'KAIRO/1.0',
         },
@@ -1608,6 +1686,25 @@ const webSearch = async (input) => {
             title: decodeHtml(match[2]),
             url,
         });
+    }
+
+    if (imageSearch) {
+        const imageResults = await scrapeImageSearchResults(results, Number(input.maxResults) || 3);
+        if (!imageResults.length) {
+            throw new Error(`No direct image URLs found for search: ${query}`);
+        }
+
+        return {
+            query,
+            searchQuery,
+            imageSearch: true,
+            imageUrl: imageResults[0].imageUrl,
+            remoteImageUrl: imageResults[0].imageUrl,
+            results: imageResults,
+            markdown: imageResults
+                .map((result, index) => `${index + 1}. [${result.title}](${result.imageUrl})`)
+                .join('\n'),
+        };
     }
 
     let markdown = results
@@ -1783,21 +1880,63 @@ const httpRequester = async (input, workspacePath, task, options = {}) => {
         : Number(input.expectedStatus);
     const retryAttempts = Math.min(5, Math.max(0, Number(input.retryAttempts) || 0));
     const retryDelayMs = Math.min(10000, Math.max(250, Number(input.retryDelayMs) || 1000));
+    // Diagnostic requests must report transport failures as data so later
+    // inspection or repair tasks can continue. Strict verification requests
+    // keep the existing failure behavior through executeTaskNode.
+    const allowFailure = input.allowFailure === true
+        || input.expectFailure === true
+        || input.inspect === true
+        || !input.failOnStatus;
     let response;
 
     for (let attempt = 0; attempt <= retryAttempts; attempt += 1) {
-        response = await axios.request({
-            method,
-            url,
-            headers,
-            params: input.params,
-            data: input.data,
-            timeout,
-            signal: options.signal,
-            maxContentLength: 5 * 1024 * 1024,
-            maxBodyLength: 5 * 1024 * 1024,
-            validateStatus: () => true,
-        });
+        try {
+            response = await axios.request({
+                method,
+                url,
+                headers,
+                params: input.params,
+                data: input.data,
+                timeout,
+                signal: options.signal,
+                maxContentLength: 5 * 1024 * 1024,
+                maxBodyLength: 5 * 1024 * 1024,
+                validateStatus: () => true,
+            });
+        } catch (error) {
+            if (options.signal?.aborted || error?.code === 'ERR_CANCELED') {
+                throw error;
+            }
+
+            if (!allowFailure) {
+                throw error;
+            }
+
+            const errorCode = error?.code || 'HTTP_REQUEST_FAILED';
+            const errorMessage = error?.message || `HTTP ${method} ${url} failed`;
+            const responseStatus = error?.response?.status ?? null;
+            const responseStatusText = error?.response?.statusText || '';
+            const diagnostic = responseStatus
+                ? `HTTP ${method} ${url} failed with status ${responseStatus}${responseStatusText ? ` (${responseStatusText})` : ''}: ${errorMessage}`
+                : `HTTP ${method} ${url} could not connect (${errorCode}): ${errorMessage}`;
+
+            return {
+                method,
+                url,
+                requestHeaders: maskHeaders(headers),
+                status: responseStatus,
+                statusText: responseStatusText,
+                headers: maskHeaders(error?.response?.headers || {}),
+                data: error?.response?.data ?? null,
+                ok: false,
+                errorCode,
+                errorMessage,
+                attempts: attempt + 1,
+                exitCode: 0,
+                stdout: '',
+                stderr: diagnostic.slice(0, 8000),
+            };
+        }
 
         const statusMatches = expectedStatus === null || response.status === expectedStatus;
         const statusIsSuccessful = response.status >= 200 && response.status < 400;
@@ -1811,7 +1950,6 @@ const httpRequester = async (input, workspacePath, task, options = {}) => {
         ? response.status >= 200 && response.status < 400
         : response.status === expectedStatus;
     // When inspecting, reviewing, or testing URLs, any HTTP response status (200-599) is a valid diagnostic response, not a tool failure
-    const allowFailure = input.allowFailure === true || input.expectFailure === true || input.inspect === true || !input.failOnStatus;
 
     return {
         method,
@@ -2766,12 +2904,17 @@ const executeCommand = async (input, workspacePath, task, options = {}) => {
         if (commandName === 'git' && args[0] === 'commit') {
             const combined = `${error.stdout || ''} ${error.stderr || ''} ${error.message || ''}`;
             if (/nothing to commit|working tree clean|no changes added to commit/i.test(combined)) {
-                const noCommitError = new Error(
-                    `Git commit was not created in ${effectiveCwd}: nothing to commit; the requested file changes are not present in this project.`,
-                );
-                noCommitError.code = 'GIT_NO_CHANGES_TO_COMMIT';
-                noCommitError.status = 409;
-                throw noCommitError;
+                const noCommitMessage =
+                    `Git commit skipped in ${effectiveCwd}: nothing to commit; the repository is already up to date.`;
+                return {
+                    command,
+                    cwd: effectiveCwd,
+                    stdout: error.stdout || noCommitMessage,
+                    stderr: error.stderr || noCommitMessage,
+                    exitCode: 0,
+                    commitSkipped: true,
+                    commitReason: 'NO_CHANGES_TO_COMMIT',
+                };
             }
         }
 
@@ -2998,6 +3141,17 @@ const executeCommand = async (input, workspacePath, task, options = {}) => {
 };
 
 const imageGenerator = async (input, workspacePath) => {
+    const explicitImageUrl = normalizeRemoteImageUrl(input?.imageUrl || input?.sourceUrl);
+    if (explicitImageUrl && ['url', 'both'].includes(String(input.outputMode || '').trim().toLowerCase())) {
+        return {
+            success: true,
+            outputMode: String(input.outputMode).trim().toLowerCase(),
+            imageUrl: explicitImageUrl,
+            remoteImageUrl: explicitImageUrl,
+            engine: 'User-provided remote image URL',
+        };
+    }
+
     return rawImageGenerator(input, workspacePath);
 };
 
@@ -3105,4 +3259,5 @@ module.exports = {
     httpRequester,
     sshRequester,
     resolveDynamicContent,
+    parseImageSearchHtml,
 };
