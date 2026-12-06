@@ -69,6 +69,7 @@ const FILE_WRITE_ACTIONS = new Set([
     'appendfile',
 ]);
 const IMAGE_GENERATOR_TOOL = 'imageGenerator';
+const REMOTE_IMAGE_SEARCH_TOOL = 'webSearch';
 const extractHomepageTopic = (goalPrompt) => {
     const text = String(goalPrompt || '').replace(/\s+/g, ' ').trim();
     const quotedMatch = text.match(
@@ -113,6 +114,7 @@ const extractProductCount = (goalPrompt) => {
 const IMAGE_INTENT_PATTERN = /\b(?:generate|create|draw|design|make|render)\b[\s\S]{0,120}\b(?:image|logo|icon|banner|illustration|artwork|picture|poster)\b/i;
 const IMAGE_KEYWORD_PATTERN = /\b(?:image|logo|icon|banner|illustration|artwork|picture|poster)\b/i;
 const IMAGE_URL_INTENT_PATTERN = /\b(?:image|images|photo|photos|picture|pictures|logo|logos|icon|icons|banner|banners|asset|assets)\b[\s\S]{0,100}\b(?:url|urls|link|links|remote|external|cdn)\b|\b(?:use|using|with|from)\s+(?:an?\s+)?(?:image|logo|icon|banner)?\s*(?:url|urls|link|links)\b/i;
+const INTERNET_IMAGE_INTENT_PATTERN = /\b(?:image|images|photo|photos|picture|pictures|logo|logos|icon|icons|banner|banners|asset|assets)\b[\s\S]{0,100}\b(?:internet|web|online|unsplash|pexels|stock|external|remote|cdn)\b|\b(?:from|on|via|using)\s+(?:the\s+)?(?:internet|web|online|unsplash|pexels|stock)\b/i;
 const DESKTOP_ASSET_INTENT_PATTERN = /\b(?:list|read|inspect|scan|find|load|use|utili[sz]e|map|import|copy)\b[\s\S]{0,120}\b(?:asset|image|banner|product|file|folder|directory)\b/i;
 const LOCAL_DESTINATION_PATH_PATTERN = /\b(?:desktop|downloads?)[\\/]+([A-Za-z0-9._-]+(?:[\\/][A-Za-z0-9._-]+)*)/i;
 const DESKTOP_PATH_PATTERN = /(?:~[\\/]\s*|\/Users\/[^\s/'"`]+[\\/])?Desktop[\\/]+([^\s'"`]+(?:[\\/][^\s'"`]+)*)/i;
@@ -1388,6 +1390,76 @@ const containsDynamicImagePlaceholder = (value) => {
     }
 };
 
+const extractDynamicImageDependencyKeys = (value) => {
+    if (!containsDynamicImagePlaceholder(value)) {
+        return [];
+    }
+
+    try {
+        return [...new Set(
+            [...JSON.stringify(value).matchAll(/\{\{imageUrl:([A-Za-z0-9_-]+)\}\}/g)]
+                .map((match) => match[1]),
+        )];
+    } catch (_) {
+        return [];
+    }
+};
+
+const synchronizeDynamicImageDependencies = (tasks) => {
+    const taskKeys = new Set((Array.isArray(tasks) ? tasks : []).map((task) => String(task.nodeKey || '')));
+    const referencedImageKeys = new Set();
+
+    for (const task of (Array.isArray(tasks) ? tasks : [])) {
+        for (const nodeKey of extractDynamicImageDependencyKeys(task.toolInput)) {
+            if (taskKeys.has(nodeKey)) {
+                referencedImageKeys.add(nodeKey);
+            }
+        }
+    }
+
+    if (!referencedImageKeys.size) {
+        return tasks;
+    }
+
+    return tasks.map((task) => {
+        if (!referencedImageKeys.has(String(task.nodeKey || ''))) {
+            return task;
+        }
+
+        if (task.assignedTool === REMOTE_IMAGE_SEARCH_TOOL) {
+            return {
+                ...task,
+                toolInput: {
+                    ...(task.toolInput || {}),
+                    imageSearch: true,
+                },
+            };
+        }
+
+        return {
+            ...task,
+            assignedTool: IMAGE_GENERATOR_TOOL,
+            toolInput: {
+                ...(task.toolInput || {}),
+                outputMode: 'url',
+            },
+        };
+    }).map((task) => {
+        const dependencyKeys = extractDynamicImageDependencyKeys(task.toolInput);
+        if (!dependencyKeys.length) {
+            return task;
+        }
+
+        return {
+            ...task,
+            dependencies: [...new Set([
+                ...(Array.isArray(task.dependencies) ? task.dependencies : []),
+                ...dependencyKeys.filter((nodeKey) => taskKeys.has(nodeKey)),
+            ])],
+        };
+    });
+};
+
 const isLogoRequest = (goalPrompt) => /\b(?:logo|logos|brand\s+mark|wordmark|logomark|favicon)\b/i.test(String(goalPrompt || ''));
 
 const createHomepageImagePrompt = (goalPrompt, index, {logo = false} = {}) => {
@@ -1470,6 +1542,7 @@ const ensureHomepageImageTasks = (tasks, goalPrompt) => {
 
     const isProductHomepage = /\b(?:product|products|catalog|shop|store|collection)\b/i.test(String(goalPrompt || ''));
     const logoHomepage = isLogoRequest(goalPrompt) && !isProductHomepage;
+    const internetImageSearch = INTERNET_IMAGE_INTENT_PATTERN.test(String(goalPrompt || ''));
     const imagePrefix = logoHomepage ? 'homepage_logo_image_' : (isProductHomepage ? 'homepage_product_image_' : 'homepage_feature_image_');
     const originalContent = typeof indexTask.toolInput?.content === 'string'
         ? indexTask.toolInput.content
@@ -1501,18 +1574,50 @@ const ensureHomepageImageTasks = (tasks, goalPrompt) => {
     for (let index = 0; index < count; index += 1) {
         const nodeKey = `${imagePrefix}${index + 1}`;
         const existingTask = existingImageTasks.find((task) => task.nodeKey === nodeKey);
-
-        imageTasks.push(existingTask || {
+        const generatedTask = existingTask || {
             nodeKey,
-            title: `${logoHomepage ? 'Generate homepage logo' : 'Generate homepage image'} ${index + 1}`,
-            instruction: `Generate a fresh remote image URL for ${logoHomepage ? 'the requested logo' : `image ${index + 1}`} in the requested homepage.`,
+            title: `${internetImageSearch ? 'Find homepage image online' : (logoHomepage ? 'Generate homepage logo' : 'Generate homepage image')} ${index + 1}`,
+            instruction: internetImageSearch
+                ? `Find a direct image URL from the internet for ${logoHomepage ? 'the requested logo' : `image ${index + 1}`} in the requested homepage.`
+                : `Generate a fresh remote image URL for ${logoHomepage ? 'the requested logo' : `image ${index + 1}`} in the requested homepage.`,
             dependencies: directoryTask ? [directoryTask.nodeKey] : [],
-            assignedTool: IMAGE_GENERATOR_TOOL,
-            toolInput: {
-                prompt: createHomepageImagePrompt(goalPrompt, index, {logo: logoHomepage}),
-                aspectRatio: logoHomepage ? '1:1' : '3:4',
-                outputMode: 'url',
-            },
+            assignedTool: internetImageSearch ? REMOTE_IMAGE_SEARCH_TOOL : IMAGE_GENERATOR_TOOL,
+            toolInput: {},
+        };
+        const existingToolInput = generatedTask.toolInput && typeof generatedTask.toolInput === 'object'
+            ? generatedTask.toolInput
+            : {};
+
+        // Homepage placeholders are resolved from image URLs at runtime. Keep
+        // pre-existing model-generated image tasks on that URL path too;
+        // otherwise an older task without outputMode silently falls back to
+        // Gemini image generation and can stop the entire project workflow
+        // when the image-model quota is exhausted.
+        const topic = extractHomepageTopic(goalPrompt) || 'the requested subject';
+        imageTasks.push({
+            ...generatedTask,
+            assignedTool: internetImageSearch ? REMOTE_IMAGE_SEARCH_TOOL : IMAGE_GENERATOR_TOOL,
+            dependencies: [...new Set([
+                ...(Array.isArray(generatedTask.dependencies) ? generatedTask.dependencies : []),
+                ...(directoryTask ? [directoryTask.nodeKey] : []),
+            ])],
+            toolInput: internetImageSearch
+                ? {
+                    ...existingToolInput,
+                    query: typeof existingToolInput.query === 'string' && existingToolInput.query.trim()
+                        ? existingToolInput.query
+                        : `${topic} ${logoHomepage ? 'logo' : 'photo'} site:unsplash.com/photos`,
+                    imageSearch: true,
+                    maxResults: Math.min(Math.max(Number(existingToolInput.maxResults) || 3, 1), 5),
+                }
+                : {
+                    ...existingToolInput,
+                    prompt: typeof existingToolInput.prompt === 'string' && existingToolInput.prompt.trim()
+                        ? existingToolInput.prompt
+                        : createHomepageImagePrompt(goalPrompt, index, {logo: logoHomepage}),
+                    aspectRatio: existingToolInput.aspectRatio || (logoHomepage ? '1:1' : '3:4'),
+                    outputMode: 'url',
+                },
         });
     }
 
@@ -2099,6 +2204,31 @@ const normalizeIdempotentDesktopSetupTasks = (tasks, goalPrompt) => {
         ]).has(action);
 
         if (!isFileManager || !isCreateFileAction) {
+            const command = String(task.toolInput?.command || '').trim();
+            const cwd = String(task.toolInput?.cwd || '').trim().replace(/\\/g, '/');
+            const isViteScaffold = task.assignedTool === 'executeCommand'
+                && /^npm\s+create\s+vite(?:@[^\s]+)?\s+\.\s+--\s+--template\s+vue\s*$/i.test(command)
+                && task.toolInput?.desktop === true
+                && /^(?:Desktop\/)?[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/i.test(cwd);
+
+            if (isViteScaffold) {
+                const projectPath = cwd.replace(/^Desktop\//i, '').replace(/\/+$/, '');
+                const packageJsonPath = path.join(os.homedir(), 'Desktop', projectPath, 'package.json');
+                if (fsSync.existsSync(packageJsonPath)) {
+                    return {
+                        ...task,
+                        title: 'Reuse existing Vue 3 Vite project',
+                        instruction: `Reuse the existing Vue 3 project in ${projectPath}; it was partially scaffolded by an earlier run.`,
+                        assignedTool: 'fileManager',
+                        toolInput: {
+                            action: 'readDesktopFile',
+                            path: `${projectPath}/package.json`,
+                            desktop: true,
+                        },
+                    };
+                }
+            }
+
             return task;
         }
 
@@ -4307,6 +4437,7 @@ const normalizeServerReviewAndFixTasks = (tasks, goalPrompt, localDestination) =
     if (!urlMatch) return tasks;
 
     const targetUrl = urlMatch[0].replace(/[.,;!?]+$/, '');
+    const isLocalTarget = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/|$)/i.test(targetUrl);
     const isFixOrReviewRequest = /\b(?:review|modify|fix|update|repair|troubleshoot|debug|solve|check|cannot\s+get|404|error)\b/i.test(text);
     if (!isFixOrReviewRequest) return tasks;
 
@@ -4397,7 +4528,43 @@ const normalizeServerReviewAndFixTasks = (tasks, goalPrompt, localDestination) =
         return task;
     };
 
-    const normalizedExistingTasks = tasks.map(fixVercelApiEntryTask);
+    const isGitPushTask = (task) => {
+        const cmd = String(task?.toolInput?.command || '').toLowerCase();
+        return task?.assignedTool === 'executeCommand'
+            && (cmd.includes('git push') || cmd.includes('push origin'));
+    };
+
+    const removeLocalPushTasks = (taskList) => {
+        if (!isLocalTarget) return taskList;
+
+        const pushNodeKeys = new Set(taskList.filter(isGitPushTask).map((task) => task.nodeKey));
+        if (pushNodeKeys.size === 0) return taskList;
+
+        const retainedTasks = taskList.filter((task) => !pushNodeKeys.has(task.nodeKey));
+        const retainedNodeKeys = new Set(retainedTasks.map((task) => task.nodeKey));
+
+        return retainedTasks.map((task, index) => {
+            if (!Array.isArray(task.dependencies)) return task;
+
+            const dependencies = task.dependencies.filter((dependency) => (
+                retainedNodeKeys.has(dependency) && !pushNodeKeys.has(dependency)
+            ));
+            if (dependencies.length > 0 || task.dependencies.length === 0) {
+                return {...task, dependencies};
+            }
+
+            const previousTask = retainedTasks[index - 1];
+            return {
+                ...task,
+                dependencies: previousTask?.nodeKey ? [previousTask.nodeKey] : [],
+            };
+        });
+    };
+
+    // Localhost fixes should remain local. A localhost URL cannot be deployed by
+    // pushing to GitHub, so remove any model-generated push task before rebuilding
+    // the verification chain.
+    const normalizedExistingTasks = removeLocalPushTasks(tasks.map(fixVercelApiEntryTask));
 
     const hasHttpTask = normalizedExistingTasks.some((t) => t.assignedTool === 'httpRequester');
     const hasServerCodeUpdateTask = normalizedExistingTasks.some((t) => {
@@ -4410,10 +4577,7 @@ const normalizeServerReviewAndFixTasks = (tasks, goalPrompt, localDestination) =
             && !action.includes('directory')
             && !isProjectMetadata;
     });
-    const hasPushTask = normalizedExistingTasks.some((t) => {
-        const cmd = String(t.toolInput?.command || '').toLowerCase();
-        return t.assignedTool === 'executeCommand' && (cmd.includes('git push') || cmd.includes('push origin'));
-    });
+    const hasPushTask = normalizedExistingTasks.some(isGitPushTask);
     const hasLiveVerificationTask = normalizedExistingTasks.some((t) => (
         t.assignedTool === 'httpRequester'
         && (String(t.nodeKey || '').toLowerCase().includes('verify')
@@ -4467,6 +4631,27 @@ const normalizeServerReviewAndFixTasks = (tasks, goalPrompt, localDestination) =
         const commitDep = hasCommitTask
             ? tasks.find((t) => String(t.toolInput?.command || '').toLowerCase().includes('git commit')).nodeKey
             : 'git_commit_changes';
+
+        if (isLocalTarget) {
+            if (!hasLiveVerificationTask) {
+                updatedTasks.push({
+                    nodeKey: 'verify_local_endpoint',
+                    title: 'Verify local API endpoint',
+                    instruction: `Verify ${targetUrl} returns HTTP 200 after the local repair.`,
+                    dependencies: [commitDep],
+                    assignedTool: 'httpRequester',
+                    toolInput: {
+                        method: 'GET',
+                        url: targetUrl,
+                        expectedStatus: 200,
+                        failOnStatus: true,
+                        retryAttempts: 3,
+                        retryDelayMs: 1000,
+                    },
+                });
+            }
+            return updatedTasks;
+        }
 
         const hasBranchTask = tasks.some((t) => {
             const cmd = String(t.toolInput?.command || '').toLowerCase();
@@ -4666,6 +4851,25 @@ const normalizeServerReviewAndFixTasks = (tasks, goalPrompt, localDestination) =
             desktop: true,
         },
     });
+
+    if (isLocalTarget) {
+        newTasks.push({
+            nodeKey: 'verify_local_endpoint',
+            title: 'Verify local API endpoint',
+            instruction: `Verify ${targetUrl} returns HTTP 200 after the local repair.`,
+            dependencies: ['git_commit_changes'],
+            assignedTool: 'httpRequester',
+            toolInput: {
+                method: 'GET',
+                url: targetUrl,
+                expectedStatus: 200,
+                failOnStatus: true,
+                retryAttempts: 3,
+                retryDelayMs: 1000,
+            },
+        });
+        return newTasks;
+    }
 
     let pushDep = 'git_commit_changes';
     if (targetBranch) {
@@ -5030,6 +5234,14 @@ const normalizePlan = (rawPlan, {goalPrompt = '', localDestination = ''} = {}) =
         // Normalize any executeCommand tasks that update package.json scripts via node -e or inline commands
         plan.tasks = normalizePackageJsonScriptTasks(plan.tasks);
         plan.tasks = normalizeChainedCommandTasks(plan.tasks);
+
+        // Some later normalizers can add or rewrite index.html after the first
+        // image pass. Reconcile placeholders at the end so every image-backed
+        // file waits for its matching image task and every referenced image
+        // task uses URL output mode.
+        plan.tasks = ensureHomepageImageTasks(plan.tasks, goalPrompt);
+        plan.tasks = normalizeImageTasks(plan.tasks, goalPrompt);
+        plan.tasks = synchronizeDynamicImageDependencies(plan.tasks);
 
         // Strip illegal newlines from all command tasks to prevent safety policy rejection
         plan.tasks = (plan.tasks || []).map((t) => {
@@ -8424,7 +8636,7 @@ Decompose the user goal into a Directed Acyclic Graph (DAG) of executable subtas
 Available Tools:
 1. 'executeCommand' - Run one allowlisted workspace command at a time, such as cat, head, tail, grep, ls, pwd, find, wc, python, python3, pip, pip3, pytest, php, composer, mvn, go, npm, npx, node, and git. For Python projects with a virtual environment, run package operations through the project-local interpreter, for example './venv/bin/python -m pip install -r requirements.txt'. Never replace that with system pip or '--break-system-packages'. Never invent commands such as 'check' or 'list'. For file inspection, prefer fileManager with action 'read' or 'list' so the exact path and filename case are preserved. Never use shell chaining (&&, ||, or ;), pipes, redirects, subshells, or newlines. If multiple commands are needed, create separate dependent executeCommand tasks. Never use executeCommand or mkdir for directory creation; use fileManager instead.
 2. 'fileManager' - Create, edit, read, list, delete, or rename files and folders, create workspace directories, access a local Desktop directory, or export a completed workspace to the local Desktop or Downloads when explicitly enabled. Use {"action":"createDirectory","path":"relative/directory"} for workspace directories, {"action":"listDesktopDirectory","path":"requested-folder","imagesOnly":true} to list local Desktop image assets, {"action":"deleteDesktopPath","path":"requested-folder"} for an explicit local Desktop removal request, {"action":"renameDesktopPath","path":"source-folder","destination":"target-folder","kind":"directory"} only for an explicit rename/move request, {"action":"exportWorkspaceToDesktop","path":"requested-folder"} for explicit Desktop output, and {"action":"exportWorkspaceToDownloads","path":"requested-folder"} for local Downloads output.
-3. 'webSearch' - Query DuckDuckGo; set toolInput.scrape=true when page HTML should be converted to Markdown.
+3. 'webSearch' - Query DuckDuckGo; set toolInput.scrape=true when page HTML should be converted to Markdown. For direct image URLs from the internet, set toolInput.imageSearch=true and provide a focused query; the result returns imageUrl and remoteImageUrl.
 4. 'databaseConnector' - Execute parameterized SQL with toolInput.sql and toolInput.params.
 5. 'httpRequester' - Make HTTP/HTTPS API calls with toolInput.method, url, headers, params, and data.
 6. 'sshRequester' - Run one approved command on a configured SSH target. Use toolInput.target as a configured alias, toolInput.command as one simple command, and optional toolInput.cwd as the remote working directory. Never put passwords, private keys, host overrides, or credentials in toolInput. SSH tasks always require HITL approval; do not use SSH for local workspace commands.
@@ -8453,7 +8665,8 @@ Rules:
 - When configuring or updating npm scripts in package.json (such as start, dev, test, or build), use 'npm pkg set scripts.start="node server.js" scripts.dev="node server.js"' or update package.json directly via fileManager. NEVER emit inline 'node -e' shell commands with semicolons or chained operators.
 - Use imageGenerator only for visual image, logo, icon, banner, illustration, or artwork generation. Never use it for HTML, JSON, CSS, JavaScript, metadata, project structure, file creation, or asset listing.
 - For Pinia requests, use the correct package name 'pinia'. Install it with the package manager, create or update a store file with fileManager, and register createPinia() in the Vue entry file. Do not return manual shell heredocs or PowerShell write scripts as the workflow result.
-- If the goal asks for image links, image URLs, remote images, external images, or CDN images, set imageGenerator toolInput.outputMode to 'url'. When creating HTML, use the returned imageUrl directly in img src, CSS background-image, hero slides, product cards, and category cards.
+- If the goal asks for generated image links, generated image URLs, or AI-generated remote images, set imageGenerator toolInput.outputMode to 'url'. When creating HTML, use the returned imageUrl directly in img src, CSS background-image, hero slides, product cards, and category cards.
+- If the goal asks to bring, find, fetch, or use images from the internet, web, Unsplash, Pexels, stock sites, or external pages, use webSearch with toolInput.imageSearch=true instead of imageGenerator. Use the returned imageUrl directly in img src, CSS background-image, hero slides, product cards, and category cards.
 - For every requested HTML homepage, generate the complete document in fileManager toolInput.content from the exact user prompt. Do not use a fixed homepage template, fixed brand copy, fixed colors, fixed product names, or generic fallback content. Vary the layout, typography, content, color system, and components to match the requested subject and constraints.
 - For every project setup request, derive the project name, framework, runtime, dependencies, files, commands, and source content from the exact user prompt. Do not add a fixed demo project, fixed file names, fixed starter copy, or generic fallback source. If the user did not request a file, do not invent one.
 - When the user provides an explicit directory tree or file list, treat every listed directory and file as required acceptance criteria. Create every directory at the exact relative path and create every listed source/configuration/SQL file with complete content derived from the prompt. Use fileManager tasks with one exact path per file (or a createFiles batch containing exact paths); never return only the project directory, a services folder, or README.md for a tree-based project request.
@@ -8468,7 +8681,7 @@ Rules:
 - Never replace model-generated source content with a generic fallback. If a requested source file has no generated content, preserve it as an empty file and keep the requested filename; do not fabricate unrelated code.
 - A request containing a filename ending in .html or .htm is always a source-code request. Create that exact filename with fileManager and complete HTML content. Never rename it to .png, never use imageGenerator for it, and implement requested dark/light mode behavior with HTML, CSS, and JavaScript.
 - Use imageGenerator only when the user explicitly requests an image, photo, logo, banner, illustration, artwork, or image URL. Words such as homepage, ecommerce, product, dark mode, or light mode alone do not request an image.
-- If the HTML request asks for remote or generated images, use placeholders such as {{imageUrl:homepage_product_image_1}} in toolInput.content. Use one sequential placeholder per distinct image and create matching imageGenerator tasks; never hardcode stock image URLs.
+- If the HTML request asks for remote or generated images, use placeholders such as {{imageUrl:homepage_product_image_1}} in toolInput.content. Use one sequential placeholder per distinct image and create matching imageGenerator tasks for generated images or webSearch tasks with imageSearch=true for internet images. Never hardcode an unverified stock image URL.
 - For a Vue page with multiple components, use fileManager action 'createFiles' with a files array of {path, content} objects; do not invent createFile, writeFile, or writefile actions.
 - When modifying or adding files/folders to an existing local project (e.g. 'Api-Productions/Sample-RESTful-API-'): Always inspect and follow the project's existing directory structure. If the project places its code folders (such as controllers/, routes/, models/) directly at the project root, place new folders (like validation/) directly at the project root matching the existing pattern. NEVER prepend or create an unneeded 'src/' folder, NEVER create subfolders named 'desktops', and NEVER duplicate existing files into 'src/'.
 - When a [Local Project Diagnostic Snapshot] is included in the goal for a local bug fix or runtime crash: Diagnose ALL reported root causes using the inspected files, broken relative require() list, and missing/uninstalled npm packages list. Update existing broken files in-place using fileManager with action 'createDesktopFile' and mode 'update' (e.g. fix package.json dependencies to include missing npm packages like helmet, express, cors, dotenv, and fix package.json "main"/"scripts" to match server.js or src/app.js; fix mismatched relative require paths such as ../configs/env -> ../config/env; remove duplicate app.listen() calls when an entry file already listens). When missing/uninstalled npm packages are reported, add an executeCommand task running 'npm install' (cwd='Desktop/<project>', desktop=true) before the verification task. Finally, finish with an executeCommand syntax/startup verification ('node -c <entry>' with cwd='Desktop/<project>', desktop=true). NEVER invent an unrelated standalone dummy app.js listening on port 3000 when server.js or src/app.js already exists, and NEVER add exportWorkspaceToDownloads. For EADDRINUSE errors: NEVER run 'npx kill-port', 'kill', or 'lsof' (commands run inside an isolated container and cannot kill processes on the user's Mac host); instead update the project code/port (.env, package.json, app.js/server.js) to use a non-conflicting port (e.g. 5000) or clean delegation + EADDRINUSE error handling.
