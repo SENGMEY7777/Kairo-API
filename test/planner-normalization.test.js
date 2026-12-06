@@ -446,6 +446,95 @@ test('keeps homepage image dependencies when the model adds a placeholder implic
     assert.equal(imageTask.toolInput.outputMode, 'url');
 });
 
+test('normalizes existing homepage image tasks to remote URL mode', () => {
+    const goalPrompt = 'Create a new e-commerce homepage index.html in a folder named "E-Mart" on my Desktop.';
+    const normalized = normalizePlan({
+        workflowTitle: 'E-Mart',
+        summary: 'Create the homepage.',
+        tasks: [
+            {
+                nodeKey: 'create_project',
+                title: 'Create E-Mart directory',
+                instruction: 'Create the E-Mart directory on the Desktop.',
+                dependencies: [],
+                assignedTool: 'fileManager',
+                toolInput: {
+                    action: 'createDesktopDirectory',
+                    path: 'E-Mart',
+                },
+            },
+            {
+                nodeKey: 'create_index',
+                title: 'Create index.html',
+                instruction: 'Create the e-commerce homepage index.html.',
+                dependencies: ['create_project'],
+                assignedTool: 'fileManager',
+                toolInput: {
+                    action: 'createDesktopFile',
+                    path: 'E-Mart/index.html',
+                    content: '<main><img src="{{imageUrl:homepage_feature_image_1}}"></main>',
+                },
+            },
+            {
+                nodeKey: 'homepage_feature_image_1',
+                title: 'Generate product image 1',
+                instruction: 'Generate a product image for the homepage.',
+                dependencies: ['create_project'],
+                assignedTool: 'imageGenerator',
+                toolInput: {
+                    prompt: 'A product image for the E-Mart homepage',
+                    outputMode: 'file',
+                },
+            },
+        ],
+    }, {goalPrompt});
+
+    const imageTask = normalized.tasks.find((task) => task.nodeKey === 'homepage_feature_image_1');
+
+    assert.ok(imageTask);
+    assert.equal(imageTask.toolInput.outputMode, 'url');
+});
+
+test('uses web image search for homepage images requested from the internet', () => {
+    const goalPrompt = 'Create an e-commerce homepage index.html for a bookstore on my Desktop and use book images from the internet.';
+    const normalized = normalizePlan({
+        workflowTitle: 'Bookstore',
+        summary: 'Create the homepage.',
+        tasks: [
+            {
+                nodeKey: 'create_project',
+                title: 'Create Bookstore directory',
+                instruction: 'Create the Bookstore directory on the Desktop.',
+                dependencies: [],
+                assignedTool: 'fileManager',
+                toolInput: {
+                    action: 'createDesktopDirectory',
+                    path: 'Bookstore',
+                },
+            },
+            {
+                nodeKey: 'create_index',
+                title: 'Create index.html',
+                instruction: 'Create the bookstore homepage index.html.',
+                dependencies: ['create_project'],
+                assignedTool: 'fileManager',
+                toolInput: {
+                    action: 'createDesktopFile',
+                    path: 'Bookstore/index.html',
+                    content: '<main><img src="{{imageUrl:homepage_product_image_1}}"></main>',
+                },
+            },
+        ],
+    }, {goalPrompt});
+
+    const imageTask = normalized.tasks.find((task) => task.assignedTool === 'webSearch');
+
+    assert.ok(imageTask);
+    assert.equal(imageTask.assignedTool, 'webSearch');
+    assert.equal(imageTask.toolInput.imageSearch, true);
+    assert.match(imageTask.toolInput.query, /site:unsplash\.com\/photos/);
+});
+
 test('preserves repair tasks when the user explicitly requests a GitHub push', () => {
     const goalPrompt = 'Fix the bug in Desktop/Testing-Kairo, run the tests, then push the changes directly to GitHub.';
     const normalized = normalizePlan({
@@ -490,4 +579,99 @@ test('preserves repair tasks when the user explicitly requests a GitHub push', (
     assert.ok(pushTask);
     assert.equal(statusTask.dependencies.includes('verify_tests'), true);
     assert.equal(pushTask.dependencies.includes('git_commit_changes'), true);
+});
+
+test('keeps localhost repairs local without requiring a Git remote', () => {
+    const goalPrompt = 'Diagnose and fix http://localhost:3000/api, then verify the local API response.';
+    const normalized = normalizePlan({
+        workflowTitle: 'Repair local E-Mart API',
+        summary: 'Repair and verify the local API.',
+        tasks: [
+            {
+                nodeKey: 'inspect_api',
+                title: 'Inspect API entry',
+                instruction: 'Inspect the API entry file.',
+                dependencies: [],
+                assignedTool: 'httpRequester',
+                toolInput: {
+                    method: 'GET',
+                    url: 'http://localhost:3000/api',
+                    allowFailure: true,
+                },
+            },
+            {
+                nodeKey: 'repair_api',
+                title: 'Repair API entry',
+                instruction: 'Repair the API entry route.',
+                dependencies: ['inspect_api'],
+                assignedTool: 'fileManager',
+                toolInput: {
+                    action: 'update',
+                    path: 'E-Mart/app.js',
+                    content: 'module.exports = {};',
+                },
+            },
+        ],
+    }, {goalPrompt, localDestination: 'Desktop/E-Mart'});
+
+    const pushTasks = normalized.tasks.filter((task) => (
+        String(task.toolInput?.command || '').toLowerCase().includes('git push')
+    ));
+    const localVerification = normalized.tasks.find((task) => task.nodeKey === 'verify_local_endpoint');
+
+    assert.equal(pushTasks.length, 0);
+    assert.ok(localVerification);
+    assert.equal(localVerification.toolInput.url, 'http://localhost:3000/api');
+});
+
+test('does not duplicate localhost verification during repeated normalization', () => {
+    const goalPrompt = 'Diagnose and fix http://localhost:3000/api, then verify the local API response.';
+    const normalized = normalizePlan({
+        workflowTitle: 'Repair local E-Mart API',
+        summary: 'Repair and verify the local API.',
+        tasks: [
+            {
+                nodeKey: 'inspect_api',
+                title: 'Inspect API entry',
+                instruction: 'Inspect the API entry file.',
+                dependencies: [],
+                assignedTool: 'httpRequester',
+                toolInput: {
+                    method: 'GET',
+                    url: 'http://localhost:3000/api',
+                    allowFailure: true,
+                },
+            },
+            {
+                nodeKey: 'repair_api',
+                title: 'Repair API entry',
+                instruction: 'Repair the API entry route.',
+                dependencies: ['inspect_api'],
+                assignedTool: 'fileManager',
+                toolInput: {
+                    action: 'update',
+                    path: 'E-Mart/app.js',
+                    content: 'module.exports = {};',
+                },
+            },
+            {
+                nodeKey: 'verify_local_endpoint',
+                title: 'Verify local API endpoint',
+                instruction: 'Verify the local API response.',
+                dependencies: ['repair_api'],
+                assignedTool: 'httpRequester',
+                toolInput: {
+                    method: 'GET',
+                    url: 'http://localhost:3000/api',
+                    expectedStatus: 200,
+                    failOnStatus: true,
+                },
+            },
+        ],
+    }, {goalPrompt, localDestination: 'Desktop/E-Mart'});
+
+    assert.equal(
+        normalized.tasks.filter((task) => task.nodeKey === 'verify_local_endpoint').length,
+        1,
+    );
 });
