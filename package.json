@@ -1,12 +1,18 @@
 {
   "name": "ai-agent",
   "version": "1.0.0",
-  "description": "",
+  "description": "KAIRO AI workflow orchestration backend",
   "main": "app.js",
   "scripts": {
     "start": "pm2-runtime start ecosystem.config.js --env production",
     "loadtest:smoke": "node load-tests/autocannon-smoke.js",
-    "test": "node --test"
+    "check": "node tools/qualityCheck.js",
+    "test": "node --test",
+    "test:coverage": "node --test --experimental-test-coverage",
+    "verify": "npm run check && npm test"
+  },
+  "engines": {
+    "node": ">=20"
   },
   "keywords": [],
   "author": "",

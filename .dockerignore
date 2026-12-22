@@ -1,33 +1,34 @@
-# Version control
 .git
 .github
 .gitignore
 
-# Dependencies & Package Managers
-node_modules
+# Dependencies and package-manager output
+.npm
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Secrets & Environment variables
+# Secrets and environment variables
 .env
 .env.*
 !.env.example
 
-# Local workspaces & temporary generated files
+# Dependencies and generated output
+node_modules
+coverage
+dist
+build
 workspaces/*
 !workspaces/.gitkeep
-deploy.zip
-deploy_v2.zip
+docs
+deploy*.zip
 Dockerfile.backup
 
-# Testing & documentation
-load-tests/
-docs/
-coverage/
-
-# OS and Editor metadata
+# Tests and local metadata
+test
+load-tests
+*.log
 .DS_Store
 Thumbs.db
 .vscode/

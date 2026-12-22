@@ -25,7 +25,7 @@ An Express.js AI workflow platform that plans user goals as DAG workflows, execu
 
 ```bash
 git clone <repository-url>
-cd AI-Agent
+cd Kairo-Backend
 npm install
 cp .env.example .env
 ```
@@ -36,9 +36,9 @@ Required configuration includes:
 
 ```env
 NODE_ENV=development
-PORT=3000
-APP_URL=http://localhost:3000
-CORS_ORIGIN=http://localhost:3000
+PORT=8080
+APP_URL=http://localhost:8080
+CORS_ORIGIN=http://localhost:8080
 
 DB_HOST=localhost
 DB_PORT=3306
@@ -65,10 +65,10 @@ node app.js
 The API runs at:
 
 ```text
-http://localhost:3000
+http://localhost:8080
 ```
 
-The same server now serves the SMAgen dashboard at `http://localhost:3000/`.
+The same server now serves the SMAgen dashboard at `http://localhost:8080/`.
 Sign in with a developer account, then use `Auto` mode for normal Q&A or
 `Workflow` mode for a DAG plan with task status and telemetry. The general chat
 API is available at:
@@ -79,6 +79,24 @@ POST /api/v1/chat
 
 It requires the same Bearer JWT as the workflow endpoints and accepts a
 `message` plus an optional short `history` array.
+
+## Quality checks
+
+Run the complete local verification before opening a pull request:
+
+```bash
+npm run verify
+```
+
+This checks JavaScript syntax across the application and runs the full Node.js
+test suite. To inspect test coverage locally, run:
+
+```bash
+npm run test:coverage
+```
+
+The same verification runs automatically in GitHub Actions for pushes to
+`main` and for pull requests.
 
 ## Authentication
 
@@ -121,7 +139,7 @@ and send `Cache-Control: no-store` so the response is not cached. The response
 never confirms whether the email belongs to an account.
 
 ```bash
-curl -X POST http://localhost:3000/api/v1/developers/forgot-password \
+curl -X POST http://localhost:8080/api/v1/developers/forgot-password \
   -H "Content-Type: application/json" \
   -d '{"email":"developer@example.com"}'
 ```
@@ -129,7 +147,7 @@ curl -X POST http://localhost:3000/api/v1/developers/forgot-password \
 Complete the reset with the token from the email:
 
 ```bash
-curl -X POST http://localhost:3000/api/v1/developers/reset-password \
+curl -X POST http://localhost:8080/api/v1/developers/reset-password \
   -H "Content-Type: application/json" \
   -d '{"token":"<token-from-email>","password":"NewSecure1!"}'
 ```
@@ -139,7 +157,7 @@ curl -X POST http://localhost:3000/api/v1/developers/reset-password \
 For code-based recovery, request a six-character OTP:
 
 ```bash
-curl -X POST http://localhost:3000/api/v1/developers/send-otp \
+curl -X POST http://localhost:8080/api/v1/developers/send-otp \
   -H "Content-Type: application/json" \
   -d '{"email":"developer@example.com"}'
 ```
@@ -147,7 +165,7 @@ curl -X POST http://localhost:3000/api/v1/developers/send-otp \
 Verify the OTP to receive a short-lived reset token:
 
 ```bash
-curl -X POST http://localhost:3000/api/v1/developers/verify-otp \
+curl -X POST http://localhost:8080/api/v1/developers/verify-otp \
   -H "Content-Type: application/json" \
   -d '{"email":"developer@example.com","otp":"a1KMjn"}'
 ```
@@ -155,7 +173,7 @@ curl -X POST http://localhost:3000/api/v1/developers/verify-otp \
 Finally, reset the password with the returned `reset_token`:
 
 ```bash
-curl -X POST http://localhost:3000/api/v1/developers/reset-password \
+curl -X POST http://localhost:8080/api/v1/developers/reset-password \
   -H "Content-Type: application/json" \
   -d '{"reset_token":"<reset-token-from-verification>","password":"NewSecure1!"}'
 ```
@@ -164,7 +182,7 @@ For clients that already use the request shape shown in the API collection, the
 final reset can also be completed directly with the email and verified OTP:
 
 ```bash
-curl -X POST http://localhost:3000/api/v1/developers/reset-password \
+curl -X POST http://localhost:8080/api/v1/developers/reset-password \
   -H "Content-Type: application/json" \
   -d '{"email":"developer@example.com","otp":"a1KMjn","password_hash":"NewSecure1!","confirm_password":"NewSecure1!"}'
 ```
@@ -202,7 +220,7 @@ GET  /api/v1/workflows/runs/:runId
 Example workflow run request:
 
 ```bash
-curl -X POST http://localhost:3000/api/v1/workflows/run \
+curl -X POST http://localhost:8080/api/v1/workflows/run \
   -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
   -d '{"goalPrompt":"List the files in the workspace"}'
