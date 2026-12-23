@@ -496,7 +496,10 @@ const generateChatImage = async (message) => {
                 fileName,
                 aspectRatio: getRequestedImageAspectRatio(message),
                 outputMode,
-                watermarkFree: true,
+                // Chat responses can safely use the remote URL fallback. Keep
+                // watermark-free generation mandatory only when a local file
+                // was explicitly requested.
+                watermarkFree: localRequested,
             },
         });
     } catch (error) {
