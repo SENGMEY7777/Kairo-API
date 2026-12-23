@@ -90,6 +90,8 @@ async function imageGenerator(input, workspacePath) {
     const fileName = /\.(?:png|jpe?g|svg)$/i.test(rawFileName)
         ? rawFileName
         : `${rawFileName}.png`;
+    const isLogoAsset = input.assetType === 'logo'
+        || /\b(?:logo|logos|brand\s+mark|wordmark|logomark|favicon)\b/i.test(prompt);
 
     if (
         path.basename(fileName) !== fileName
@@ -103,7 +105,9 @@ async function imageGenerator(input, workspacePath) {
     const validAspectRatios = ['1:1', '16:9', '9:16', '4:3', '3:4'];
     const aspectRatio = validAspectRatios.includes(input.aspectRatio) ? input.aspectRatio : '1:1';
     const outputMode = String(input.outputMode || 'file').trim().toLowerCase();
-    const watermarkFree = input.watermarkFree === true || input.removeWatermark === true;
+    const watermarkFree = input.watermarkFree === true
+        || input.removeWatermark === true
+        || isLogoAsset;
 
     if (!['file', 'url', 'both'].includes(outputMode)) {
         throw new Error("imageGenerator outputMode must be 'file', 'url', or 'both'");
@@ -114,7 +118,7 @@ async function imageGenerator(input, workspacePath) {
     // URL mode normally uses the remote provider so generated HTML can load
     // the asset directly. Chat image/logo generation sets watermarkFree=true,
     // which deliberately skips this path and generates a local asset instead.
-    if (outputMode === 'url' && !watermarkFree) {
+    if (outputMode === 'url' && !watermarkFree && !isLogoAsset) {
         return {
             success: true,
             prompt,
@@ -169,16 +173,18 @@ async function imageGenerator(input, workspacePath) {
     // A logo is still useful when the configured image model is temporarily
     // unavailable or its quota is exhausted. Return a clean, deterministic
     // vector fallback instead of a portrait or a watermarked provider image.
-    if (watermarkFree && input.assetType === 'logo') {
-        await fs.writeFile(outputPath, createLogoSvg(prompt), 'utf8');
+    if (isLogoAsset) {
+        const logoFileName = fileName.replace(/\.(?:png|jpe?g)$/i, '.svg');
+        const logoFilePath = path.resolve(workspacePath, logoFileName);
+        await fs.writeFile(logoFilePath, createLogoSvg(prompt), 'utf8');
 
         return {
             success: true,
             prompt,
-            fileName,
-            filePath: outputPath,
+            fileName: logoFileName,
+            filePath: logoFilePath,
             engine: 'KAIRO clean SVG logo fallback',
-            imageUrl: `/workspaces/${path.basename(workspacePath)}/${fileName}`,
+            imageUrl: `/workspaces/${path.basename(workspacePath)}/${logoFileName}`,
         };
     }
 
