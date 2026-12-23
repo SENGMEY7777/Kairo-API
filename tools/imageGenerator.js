@@ -9,7 +9,6 @@ const IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image';
 const ALLOW_WATERMARKED_FALLBACK = String(process.env.ALLOW_WATERMARKED_IMAGE_FALLBACK || '')
     .trim()
     .toLowerCase() === 'true';
-    
 
 const getImageDimensions = (aspectRatio) => ({
     width: aspectRatio === '16:9' ? 1280 : aspectRatio === '9:16' ? 720 : 1024,
@@ -20,6 +19,30 @@ const getImageDimensions = (aspectRatio) => ({
                     : 1024,
 });
 
+const getImageSizeCandidates = (requestedSize) => {
+    const size = String(requestedSize || '').trim().toUpperCase();
+
+    if (size === '1K') return ['1K'];
+    if (size === '2K') return ['2K', '1K'];
+    if (size === '4K') return ['4K', '2K', '1K'];
+
+    return ['2K', '1K'];
+};
+
+const buildImageGenerationPrompt = (prompt, assetType = '') => {
+    const userPrompt = String(prompt || '').trim();
+
+    if (assetType === 'logo' || /\b(?:logo|brand\s+mark|wordmark|logomark|favicon)\b/i.test(userPrompt)) {
+        return `${userPrompt}\n\nCreate a clean, production-ready brand asset with crisp edges, balanced composition, and accurate typography. Do not use a watermark, provider logo, mockup, attribution, or unrelated text.`;
+    }
+
+    if (/\b(?:illustration|cartoon|anime|vector|3d|render|icon|artwork)\b/i.test(userPrompt)) {
+        return `${userPrompt}\n\nRender at high quality with crisp detail, clean edges, coherent lighting, accurate proportions, and no watermark, provider logo, mockup, or unrelated text.`;
+    }
+
+    return `${userPrompt}\n\nGenerate a high-quality photorealistic real-life image. Use a natural camera look, realistic materials and skin, accurate anatomy and proportions, sharp fine detail, natural lighting, believable shadows, and professional depth of field. Do not use cartoon, anime, illustration, plastic skin, 3D render, blurry faces, distorted hands, duplicate people, watermark, provider logo, mockup, or unrelated text.`;
+};
+
 const extractUserBrief = (prompt) => {
     const text = String(prompt || '').replace(/\s+/g, ' ').trim();
     const quotedBrief = text.match(/user brief:\s*["“](.*?)["”]/i)?.[1];
@@ -27,8 +50,37 @@ const extractUserBrief = (prompt) => {
     return (quotedBrief || text).trim();
 };
 
+const getKnownLogoBrand = (prompt, assetType = '') => {
+    const text = extractUserBrief(prompt).toLowerCase();
+    const isLogoRequest = assetType === 'logo'
+        || /\b(?:logo|brand\s+mark|wordmark|logomark|favicon)\b/.test(text);
+
+    if (!isLogoRequest) return null;
+
+    if (/\bnode(?:\.js|js|\s+js)\b/.test(text)) return 'nodejs';
+    if (/\bphp\b/.test(text)) return 'php';
+
+    return null;
+};
+
+const OFFICIAL_LOGO_ASSETS = {
+    nodejs: {
+        url: 'https://nodejs.org/static/logos/nodejsDark.svg',
+        engine: 'Official Node.js brand asset',
+    },
+    php: {
+        url: 'https://www.php.net/images/logos/new-php-logo.svg',
+        engine: 'Official PHP brand asset',
+    },
+};
+
 const getLogoColors = (prompt) => {
     const text = extractUserBrief(prompt).toLowerCase();
+    const knownBrand = getKnownLogoBrand(prompt);
+
+    if (knownBrand === 'nodejs') {
+        return {primary: '#339933', secondary: '#111111'};
+    }
 
     if (/\b(?:green|eco|organic|sustainable)\b/.test(text)) {
         return {primary: '#15803d', secondary: '#14532d'};
@@ -51,6 +103,9 @@ const getLogoColors = (prompt) => {
 
 const getLogoConcept = (prompt) => {
     const text = extractUserBrief(prompt).toLowerCase();
+    const knownBrand = getKnownLogoBrand(prompt);
+
+    if (knownBrand) return knownBrand;
 
     if (/\b(?:student|leadership|education|school|academy|university|learning|campus|mentor|teacher)\b/.test(text)) {
         return 'education';
@@ -89,6 +144,8 @@ const getLogoConcept = (prompt) => {
 
 const getLogoLabel = (prompt, concept) => {
     const knownLabels = {
+        nodejs: 'NODE.JS',
+        php: 'PHP',
         education: 'STUDENT LEADERSHIP',
         technology: 'SMART TECHNOLOGY',
         health: 'HEALTH & CARE',
@@ -119,6 +176,7 @@ const getLogoLabel = (prompt, concept) => {
     if (subject && subject.length >= 2) {
         const normalizedSubject = subject.toLowerCase();
 
+        if (/\bnode(?:\.js|js|\s+js)\b/.test(normalizedSubject)) return 'NODE.JS';
         if (/\bphp\b/.test(normalizedSubject)) return 'PHP';
         if (/\be-?commerce\b|\bshop(?:ping)?\b|\bstore\b/.test(normalizedSubject)) return 'E-COMMERCE';
 
@@ -143,17 +201,26 @@ const getLogoLabelLayout = (label) => {
         : [String(label || '')];
     const fontSize = lines.length > 1 ? 46 : (lines[0].length > 19 ? 42 : 52);
     const firstLineY = lines.length > 1 ? 278 : 318;
-    const underlineY = lines.length > 1 ? 414 : 360;
-    const subtitleY = lines.length > 1 ? 468 : 412;
     const text = lines.map((line, index) => (
         `<tspan x="610" dy="${index === 0 ? 0 : 60}">${escapeXml(line)}</tspan>`
     )).join('');
 
-    return {fontSize, firstLineY, underlineY, subtitleY, text};
+    return {fontSize, firstLineY, text};
 };
 
 const getLogoMark = (concept, primary, secondary) => {
     switch (concept) {
+    case 'nodejs':
+        return `<g>
+  <path d="M300 66 500 181v238L300 534 100 419V181L300 66Z" fill="${primary}"/>
+  <path d="M300 112 460 204v192L300 488 140 396V204L300 112Z" fill="#fff" opacity=".12"/>
+  <text x="300" y="375" text-anchor="middle" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="132" font-weight="700" letter-spacing="-8">JS</text>
+</g>`;
+    case 'php':
+        return `<g>
+  <ellipse cx="300" cy="300" rx="224" ry="142" fill="#8892bf" stroke="#4f5b93" stroke-width="14"/>
+  <text x="300" y="350" text-anchor="middle" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="144" font-style="italic" font-weight="700" letter-spacing="-12">php</text>
+</g>`;
     case 'education':
         return `<g>
   <circle cx="300" cy="300" r="222" fill="${primary}"/>
@@ -228,8 +295,6 @@ const createLogoSvg = (prompt) => {
   <rect width="1200" height="700" rx="48" fill="#ffffff"/>
   ${getLogoMark(concept, primary, secondary)}
   <text x="610" y="${labelLayout.firstLineY}" fill="${secondary}" font-family="Arial, Helvetica, sans-serif" font-size="${labelLayout.fontSize}" font-weight="700" letter-spacing="3" textLength="520" lengthAdjust="spacingAndGlyphs">${labelLayout.text}</text>
-  <path d="M610 ${labelLayout.underlineY}h340" stroke="${primary}" stroke-width="12" stroke-linecap="round"/>
-  <text x="610" y="${labelLayout.subtitleY}" fill="#64748b" font-family="Arial, Helvetica, sans-serif" font-size="22" letter-spacing="2" textLength="520" lengthAdjust="spacingAndGlyphs">PROMPT-ALIGNED BRAND MARK</text>
 </svg>
 `;
 };
@@ -241,9 +306,51 @@ const createRemoteImageUrl = (prompt, aspectRatio) => {
     return `https://image.pollinations.ai/prompt/${encodedPrompt}?width=${width}&height=${height}&nologo=true&enhance=true`;
 };
 
+const writeOfficialLogoAsset = async ({brand, workspacePath, fileName, outputMode}) => {
+    const asset = OFFICIAL_LOGO_ASSETS[brand];
+    if (!asset) return null;
+
+    if (outputMode === 'url') {
+        return {
+            success: true,
+            outputMode,
+            fileName,
+            engine: asset.engine,
+            imageUrl: asset.url,
+            remoteImageUrl: asset.url,
+        };
+    }
+
+    const officialFileName = /\.svg$/i.test(fileName)
+        ? fileName
+        : fileName.replace(/\.(?:png|jpe?g)$/i, '.svg');
+    const officialFilePath = path.resolve(workspacePath, officialFileName);
+    const response = await axios.get(asset.url, {
+        responseType: 'text',
+        timeout: 15000,
+        headers: {Accept: 'image/svg+xml'},
+    });
+    const svg = String(response.data || '');
+
+    if (!/<svg[\s>]/i.test(svg)) {
+        throw new Error(`Official ${brand} logo response was not a valid SVG`);
+    }
+
+    await fs.writeFile(officialFilePath, svg, 'utf8');
+
+    return {
+        success: true,
+        fileName: officialFileName,
+        filePath: officialFilePath,
+        engine: asset.engine,
+        imageUrl: `/workspaces/${path.basename(workspacePath)}/${officialFileName}`,
+        ...(outputMode === 'both' ? {remoteImageUrl: asset.url} : {}),
+    };
+};
+
 /**
  * Tool: imageGenerator
- * Generates an image using Google Imagen 3 with seamless fallback to AI image engine
+ * Generates an image using the Google Gemini image model with a controlled fallback.
  * @param {object} input
  * @param {string} input.prompt - Description of the image to generate
  * @param {string} [input.fileName] - Output image filename (e.g. 'hero_banner.png')
@@ -280,20 +387,50 @@ async function imageGenerator(input, workspacePath) {
     const validAspectRatios = ['1:1', '16:9', '9:16', '4:3', '3:4'];
     const aspectRatio = validAspectRatios.includes(input.aspectRatio) ? input.aspectRatio : '1:1';
     const outputMode = String(input.outputMode || 'file').trim().toLowerCase();
-    const watermarkFree = input.watermarkFree === true
-        || input.removeWatermark === true
-        || isLogoAsset;
 
     if (!['file', 'url', 'both'].includes(outputMode)) {
         throw new Error("imageGenerator outputMode must be 'file', 'url', or 'both'");
     }
 
-    const remoteImageUrl = createRemoteImageUrl(prompt, aspectRatio);
+    const remoteUrlRequest = outputMode === 'url'
+        && input.watermarkFree !== true
+        && !isLogoAsset;
+    const explicitlyAllowsWatermarkedFallback = input.watermarkFree === false
+        || input.allowWatermarkedFallback === true;
+    const watermarkFree = !remoteUrlRequest && !explicitlyAllowsWatermarkedFallback;
+    const generationPrompt = buildImageGenerationPrompt(prompt, input.assetType);
+    const imageSizeCandidates = getImageSizeCandidates(
+        input.imageSize || process.env.GEMINI_IMAGE_SIZE,
+    );
 
-    // URL mode normally uses the remote provider so generated HTML can load
-    // the asset directly. Chat image/logo generation sets watermarkFree=true,
-    // which deliberately skips this path and generates a local asset instead.
-    if (outputMode === 'url' && !watermarkFree && !isLogoAsset) {
+    const remoteImageUrl = createRemoteImageUrl(generationPrompt, aspectRatio);
+    const knownBrand = getKnownLogoBrand(prompt, input.assetType);
+
+    if (knownBrand && OFFICIAL_LOGO_ASSETS[knownBrand]) {
+        try {
+            const officialLogo = await writeOfficialLogoAsset({
+                brand: knownBrand,
+                workspacePath,
+                fileName,
+                outputMode,
+            });
+
+            if (officialLogo) {
+                return {
+                    prompt,
+                    aspectRatio,
+                    ...officialLogo,
+                };
+            }
+        } catch (officialLogoError) {
+            console.warn('⚠️ [Official logo] Asset unavailable, using the remaining image providers:', officialLogoError.message || officialLogoError);
+        }
+    }
+
+    // URL-only requests intentionally use the remote provider so generated
+    // HTML can load the asset directly. File and both modes require a clean
+    // local asset unless the caller explicitly allows a watermarked fallback.
+    if (remoteUrlRequest) {
         return {
             success: true,
             prompt,
@@ -309,39 +446,42 @@ async function imageGenerator(input, workspacePath) {
     // generateImages/Imagen path requires Vertex AI and is not supported by
     // regular Gemini API keys.
     if (ai && ai.models && typeof ai.models.generateContent === 'function') {
-        try {
-            const response = await ai.models.generateContent({
-                model: IMAGE_MODEL,
-                contents: prompt,
-                config: {
-                    responseModalities: ['IMAGE'],
-                    imageConfig: {
-                        aspectRatio,
+        for (const imageSize of imageSizeCandidates) {
+            try {
+                const response = await ai.models.generateContent({
+                    model: IMAGE_MODEL,
+                    contents: generationPrompt,
+                    config: {
+                        responseModalities: ['IMAGE'],
+                        imageConfig: {
+                            aspectRatio,
+                            imageSize,
+                        },
                     },
-                },
-            });
+                });
 
-            const imageBase64 = response?.candidates
-                ?.flatMap((candidate) => candidate?.content?.parts || [])
-                .find((part) => part?.inlineData?.data)
-                ?.inlineData?.data;
+                const imageBase64 = response?.candidates
+                    ?.flatMap((candidate) => candidate?.content?.parts || [])
+                    .find((part) => part?.inlineData?.data)
+                    ?.inlineData?.data;
 
-            if (imageBase64) {
-                await fs.writeFile(outputPath, Buffer.from(imageBase64, 'base64'));
-                return {
-                    success: true,
-                    prompt,
-                    fileName,
-                    filePath: outputPath,
-                    engine: `Gemini image model (${IMAGE_MODEL})`,
-                    imageUrl: `/workspaces/${path.basename(workspacePath)}/${fileName}`,
-                    ...(outputMode === 'both' ? {remoteImageUrl} : {}),
-                };
+                if (imageBase64) {
+                    await fs.writeFile(outputPath, Buffer.from(imageBase64, 'base64'));
+                    return {
+                        success: true,
+                        prompt,
+                        fileName,
+                        filePath: outputPath,
+                        engine: `Gemini image model (${IMAGE_MODEL}, ${imageSize})`,
+                        imageUrl: `/workspaces/${path.basename(workspacePath)}/${fileName}`,
+                        ...(outputMode === 'both' ? {remoteImageUrl} : {}),
+                    };
+                }
+
+                throw new Error(`Gemini image model '${IMAGE_MODEL}' returned no image data`);
+            } catch (imagenError) {
+                console.warn(`⚠️ [Gemini image] ${imageSize} attempt error, trying the next size:`, imagenError.message || imagenError);
             }
-
-            throw new Error(`Gemini image model '${IMAGE_MODEL}' returned no image data`);
-        } catch (imagenError) {
-            console.warn('⚠️ [Gemini image] Primary attempt error, falling back:', imagenError.message || imagenError);
         }
     }
 
@@ -402,4 +542,6 @@ async function imageGenerator(input, workspacePath) {
 module.exports = {
     imageGenerator,
     createLogoSvg,
+    getKnownLogoBrand,
+    buildImageGenerationPrompt,
 };
