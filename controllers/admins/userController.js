@@ -16,7 +16,7 @@ const listUsers = async (req, res, next) => {
         if (effectivePage !== page) {
             result = await userService.listUsers({page: effectivePage, limit, tzOffset});
         }
-
+4
         return sendResponse(res, 200, true, 'Users retrieved successfully', result.rows, null, {
             page: effectivePage,
             limit,
