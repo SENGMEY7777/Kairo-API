@@ -104,6 +104,30 @@ const getLogoLabel = (prompt, concept) => {
     return knownLabels[concept] || knownLabels.abstract;
 };
 
+const escapeXml = (value) => String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+
+const getLogoLabelLayout = (label) => {
+    const words = String(label || '').trim().split(/\s+/).filter(Boolean);
+    const shouldWrap = String(label || '').length > 15 && words.length > 1;
+    const lines = shouldWrap
+        ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')]
+        : [String(label || '')];
+    const fontSize = lines.length > 1 ? 46 : (lines[0].length > 19 ? 42 : 52);
+    const firstLineY = lines.length > 1 ? 278 : 318;
+    const underlineY = lines.length > 1 ? 414 : 360;
+    const subtitleY = lines.length > 1 ? 468 : 412;
+    const text = lines.map((line, index) => (
+        `<tspan x="610" dy="${index === 0 ? 0 : 60}">${escapeXml(line)}</tspan>`
+    )).join('');
+
+    return {fontSize, firstLineY, underlineY, subtitleY, text};
+};
+
 const getLogoMark = (concept, primary, secondary) => {
     switch (concept) {
     case 'education':
@@ -171,16 +195,17 @@ const createLogoSvg = (prompt) => {
     const {primary, secondary} = getLogoColors(prompt);
     const concept = getLogoConcept(prompt);
     const label = getLogoLabel(prompt, concept);
+    const labelLayout = getLogoLabelLayout(label);
 
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-labelledby="title description">
-  <title id="title">${label} logo</title>
-  <desc id="description">A clean ${concept} logo generated from the user prompt</desc>
+  <title id="title">${escapeXml(label)} logo</title>
+  <desc id="description">A clean ${escapeXml(concept)} logo generated from the user prompt</desc>
   <rect width="1200" height="700" rx="48" fill="#ffffff"/>
   ${getLogoMark(concept, primary, secondary)}
-  <text x="610" y="318" fill="${secondary}" font-family="Arial, Helvetica, sans-serif" font-size="52" font-weight="700" letter-spacing="3">${label}</text>
-  <path d="M610 360h340" stroke="${primary}" stroke-width="12" stroke-linecap="round"/>
-  <text x="610" y="412" fill="#64748b" font-family="Arial, Helvetica, sans-serif" font-size="22" letter-spacing="2">PROMPT-ALIGNED BRAND MARK</text>
+  <text x="610" y="${labelLayout.firstLineY}" fill="${secondary}" font-family="Arial, Helvetica, sans-serif" font-size="${labelLayout.fontSize}" font-weight="700" letter-spacing="3" textLength="520" lengthAdjust="spacingAndGlyphs">${labelLayout.text}</text>
+  <path d="M610 ${labelLayout.underlineY}h340" stroke="${primary}" stroke-width="12" stroke-linecap="round"/>
+  <text x="610" y="${labelLayout.subtitleY}" fill="#64748b" font-family="Arial, Helvetica, sans-serif" font-size="22" letter-spacing="2" textLength="520" lengthAdjust="spacingAndGlyphs">PROMPT-ALIGNED BRAND MARK</text>
 </svg>
 `;
 };
