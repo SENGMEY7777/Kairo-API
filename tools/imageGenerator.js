@@ -42,19 +42,145 @@ const getLogoColors = (prompt) => {
     return {primary: '#2563eb', secondary: '#0f172a'};
 };
 
+const getLogoConcept = (prompt) => {
+    const text = String(prompt || '').toLowerCase();
+
+    if (/\b(?:student|leadership|education|school|academy|university|learning|campus|mentor|teacher)\b/.test(text)) {
+        return 'education';
+    }
+
+    if (/\b(?:technology|tech|software|ai|robot|cyber|digital|cloud|code|developer)\b/.test(text)) {
+        return 'technology';
+    }
+
+    if (/\b(?:health|medical|clinic|hospital|wellness|fitness|care)\b/.test(text)) {
+        return 'health';
+    }
+
+    if (/\b(?:finance|bank|money|payment|investment|accounting|wallet)\b/.test(text)) {
+        return 'finance';
+    }
+
+    if (/\b(?:travel|tourism|airline|journey|vacation|trip|explore)\b/.test(text)) {
+        return 'travel';
+    }
+
+    if (/\b(?:food|restaurant|coffee|bakery|cafe|grocery|kitchen)\b/.test(text)) {
+        return 'food';
+    }
+
+    if (/\b(?:eco|organic|nature|environment|sustainable|green|earth)\b/.test(text)) {
+        return 'environment';
+    }
+
+    if (/\b(?:ecommerce|e-commerce|shop|shopping|store|retail|market|product|cart)\b/.test(text)) {
+        return 'ecommerce';
+    }
+
+    return 'abstract';
+};
+
+const getLogoLabel = (prompt, concept) => {
+    const knownLabels = {
+        education: 'STUDENT LEADERSHIP',
+        technology: 'SMART TECHNOLOGY',
+        health: 'HEALTH & CARE',
+        finance: 'TRUSTED FINANCE',
+        travel: 'OPEN HORIZONS',
+        food: 'GOOD TASTE',
+        environment: 'BETTER EARTH',
+        ecommerce: 'E-COMMERCE',
+        abstract: 'YOUR BRAND',
+    };
+    const text = String(prompt || '').toLowerCase();
+    const customName = text.match(/\b(?:named|called)\s+["']?([a-z0-9][a-z0-9 &-]{2,28})/i)?.[1]
+        ?.replace(/\b(?:logo|icon|mark|design|style)\b.*$/i, '')
+        .trim();
+
+    if (customName && customName.length >= 3) {
+        return customName.toUpperCase().slice(0, 24);
+    }
+
+    return knownLabels[concept] || knownLabels.abstract;
+};
+
+const getLogoMark = (concept, primary, secondary) => {
+    switch (concept) {
+    case 'education':
+        return `<g>
+  <circle cx="300" cy="300" r="222" fill="${primary}"/>
+  <path d="M108 270 300 164l192 106-192 106-192-106Z" fill="#fff"/>
+  <path d="M174 314v76c74 58 178 58 252 0v-76" fill="none" stroke="#fff" stroke-width="24" stroke-linejoin="round"/>
+  <path d="M492 270v142" fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round"/>
+  <circle cx="492" cy="430" r="24" fill="${secondary}"/>
+  <path d="M300 166v68" fill="none" stroke="${secondary}" stroke-width="18" stroke-linecap="round"/>
+</g>`;
+    case 'technology':
+        return `<g>
+  <rect x="90" y="90" width="420" height="420" rx="112" fill="${secondary}"/>
+  <path d="M176 300h82l38-92 52 184 38-92h74" fill="none" stroke="${primary}" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M300 90v-46M90 300H44M510 300h46M300 510v46" stroke="${primary}" stroke-width="18" stroke-linecap="round"/>
+</g>`;
+    case 'health':
+        return `<g>
+  <circle cx="300" cy="300" r="220" fill="#fff" stroke="${primary}" stroke-width="34"/>
+  <path d="M300 166v268M166 300h268" stroke="${secondary}" stroke-width="58" stroke-linecap="round"/>
+  <path d="M190 390c34 72 186 72 220 0" fill="none" stroke="${primary}" stroke-width="22" stroke-linecap="round"/>
+</g>`;
+    case 'finance':
+        return `<g>
+  <circle cx="300" cy="300" r="220" fill="${secondary}"/>
+  <path d="M176 390v-70M260 390V236M344 390v-112M428 390V178" stroke="${primary}" stroke-width="48" stroke-linecap="round"/>
+  <path d="m164 230 80-58 80 34 96-82" fill="none" stroke="#fff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+</g>`;
+    case 'travel':
+        return `<g>
+  <circle cx="300" cy="300" r="220" fill="${primary}"/>
+  <circle cx="300" cy="300" r="130" fill="none" stroke="#fff" stroke-width="22"/>
+  <path d="m300 154 42 146-42 146-42-146 42-146Z" fill="${secondary}"/>
+  <path d="m154 300 146-42 146 42-146 42-146-42Z" fill="#fff" opacity=".92"/>
+</g>`;
+    case 'food':
+        return `<g>
+  <path d="M104 330h392" stroke="${secondary}" stroke-width="34" stroke-linecap="round"/>
+  <path d="M148 330c0-102 76-180 152-180s152 78 152 180" fill="${primary}"/>
+  <path d="M204 392h192M236 452h128" stroke="${secondary}" stroke-width="28" stroke-linecap="round"/>
+</g>`;
+    case 'environment':
+        return `<g>
+  <path d="M300 502c-138-46-204-160-142-332 170-12 286 54 298 190 8 96-48 140-156 142Z" fill="${primary}"/>
+  <path d="M160 490c86-86 156-160 264-258" fill="none" stroke="#fff" stroke-width="24" stroke-linecap="round"/>
+  <path d="M300 502c-12-86-2-150 34-204" fill="none" stroke="${secondary}" stroke-width="18" stroke-linecap="round"/>
+</g>`;
+    case 'ecommerce':
+        return `<g>
+  <path d="M108 238h384l-34 278H142l-34-278Z" fill="${primary}"/>
+  <path d="M206 238v-42c0-52 42-94 94-94s94 42 94 94v42" fill="none" stroke="${secondary}" stroke-width="34" stroke-linecap="round"/>
+  <path d="m208 376 64 64 132-152" fill="none" stroke="#fff" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+</g>`;
+    default:
+        return `<g>
+  <rect x="82" y="82" width="436" height="436" rx="128" fill="${secondary}"/>
+  <path d="M166 356 300 160l134 196-134 90-134-90Z" fill="${primary}"/>
+  <circle cx="300" cy="300" r="52" fill="#fff"/>
+</g>`;
+    }
+};
+
 const createLogoSvg = (prompt) => {
     const {primary, secondary} = getLogoColors(prompt);
+    const concept = getLogoConcept(prompt);
+    const label = getLogoLabel(prompt, concept);
 
     return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title description">
-  <title id="title">Ecommerce logo</title>
-  <desc id="description">A clean ecommerce shopping bag logo</desc>
-  <rect width="1024" height="1024" rx="220" fill="#ffffff"/>
-  <path d="M246 350h532l-48 454H294L246 350Z" fill="${primary}"/>
-  <path d="M382 350v-58c0-72 58-130 130-130s130 58 130 130v58" fill="none" stroke="${secondary}" stroke-width="44" stroke-linecap="round"/>
-  <path d="m382 570 92 92 180-208" fill="none" stroke="#ffffff" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="330" cy="858" r="20" fill="${secondary}"/>
-  <circle cx="694" cy="858" r="20" fill="${secondary}"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-labelledby="title description">
+  <title id="title">${label} logo</title>
+  <desc id="description">A clean ${concept} logo generated from the user prompt</desc>
+  <rect width="1200" height="700" rx="48" fill="#ffffff"/>
+  ${getLogoMark(concept, primary, secondary)}
+  <text x="610" y="318" fill="${secondary}" font-family="Arial, Helvetica, sans-serif" font-size="52" font-weight="700" letter-spacing="3">${label}</text>
+  <path d="M610 360h340" stroke="${primary}" stroke-width="12" stroke-linecap="round"/>
+  <text x="610" y="412" fill="#64748b" font-family="Arial, Helvetica, sans-serif" font-size="22" letter-spacing="2">PROMPT-ALIGNED BRAND MARK</text>
 </svg>
 `;
 };
