@@ -472,9 +472,9 @@ const getRequestedImageAspectRatio = (message) => {
 const buildChatImagePrompt = (message) => {
     const brief = String(message || '').replace(/\s+/g, ' ').trim().slice(0, 1200);
     const logo = isLogoGenerationRequest(brief);
-    const asset = logo ? 'a professional logo or brand mark' : 'a polished image';
+    const asset = logo ? 'a professional ecommerce logo or brand mark' : 'a polished image';
     const constraints = logo
-        ? 'Use a clear, memorable silhouette with strong contrast and a clean background. Do not add a watermark, mockup, browser frame, or unrelated text.'
+        ? 'Create a flat vector-style logo icon, not a photograph or portrait. Use ecommerce symbolism such as a shopping bag, cart, package, tag, or checkout mark. Follow the user brief exactly. Do not include people, faces, portraits, realistic scenes, mockups, browser frames, watermarks, or invented brand text. Use only text explicitly requested by the user.'
         : 'Follow the requested subject, style, colors, composition, and mood. Do not add unrelated subjects, watermarks, or logos unless requested.';
 
     return `Create ${asset} based exactly on this user brief: "${brief}". ${constraints} Return the visual asset itself.`;
@@ -482,7 +482,8 @@ const buildChatImagePrompt = (message) => {
 
 const generateChatImage = async (message) => {
     const runId = `chat-${crypto.randomUUID()}`;
-    const fileName = isLogoGenerationRequest(message) ? 'generated-logo.png' : 'generated-image.png';
+    const logoRequest = isLogoGenerationRequest(message);
+    const fileName = logoRequest ? 'generated-logo.svg' : 'generated-image.png';
     const remoteRequested = wantsRemoteImageUrl(message);
     const localRequested = wantsLocalImageFile(message);
     const outputMode = localRequested ? (remoteRequested ? 'both' : 'file') : 'url';
@@ -498,8 +499,9 @@ const generateChatImage = async (message) => {
                 outputMode,
                 // Chat responses can safely use the remote URL fallback. Keep
                 // watermark-free generation mandatory only when a local file
-                // was explicitly requested.
-                watermarkFree: localRequested,
+                // or a logo was explicitly requested.
+                watermarkFree: localRequested || logoRequest,
+                assetType: logoRequest ? 'logo' : 'image',
             },
         });
     } catch (error) {

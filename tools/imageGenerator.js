@@ -20,6 +20,45 @@ const getImageDimensions = (aspectRatio) => ({
                     : 1024,
 });
 
+const getLogoColors = (prompt) => {
+    const text = String(prompt || '').toLowerCase();
+
+    if (/\b(?:green|eco|organic|sustainable)\b/.test(text)) {
+        return {primary: '#15803d', secondary: '#14532d'};
+    }
+
+    if (/\b(?:purple|violet)\b/.test(text)) {
+        return {primary: '#7c3aed', secondary: '#4c1d95'};
+    }
+
+    if (/\b(?:red|sale|discount)\b/.test(text)) {
+        return {primary: '#dc2626', secondary: '#7f1d1d'};
+    }
+
+    if (/\b(?:black|luxury|premium)\b/.test(text)) {
+        return {primary: '#111827', secondary: '#374151'};
+    }
+
+    return {primary: '#2563eb', secondary: '#0f172a'};
+};
+
+const createLogoSvg = (prompt) => {
+    const {primary, secondary} = getLogoColors(prompt);
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title description">
+  <title id="title">Ecommerce logo</title>
+  <desc id="description">A clean ecommerce shopping bag logo</desc>
+  <rect width="1024" height="1024" rx="220" fill="#ffffff"/>
+  <path d="M246 350h532l-48 454H294L246 350Z" fill="${primary}"/>
+  <path d="M382 350v-58c0-72 58-130 130-130s130 58 130 130v58" fill="none" stroke="${secondary}" stroke-width="44" stroke-linecap="round"/>
+  <path d="m382 570 92 92 180-208" fill="none" stroke="#ffffff" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="330" cy="858" r="20" fill="${secondary}"/>
+  <circle cx="694" cy="858" r="20" fill="${secondary}"/>
+</svg>
+`;
+};
+
 const createRemoteImageUrl = (prompt, aspectRatio) => {
     const {width, height} = getImageDimensions(aspectRatio);
     const encodedPrompt = encodeURIComponent(prompt);
@@ -48,7 +87,7 @@ async function imageGenerator(input, workspacePath) {
         ? input.fileName.trim()
         : `image_${Date.now()}.png`;
 
-    const fileName = rawFileName.endsWith('.png') || rawFileName.endsWith('.jpg') || rawFileName.endsWith('.jpeg')
+    const fileName = /\.(?:png|jpe?g|svg)$/i.test(rawFileName)
         ? rawFileName
         : `${rawFileName}.png`;
 
@@ -125,6 +164,22 @@ async function imageGenerator(input, workspacePath) {
         } catch (imagenError) {
             console.warn('⚠️ [Gemini image] Primary attempt error, falling back:', imagenError.message || imagenError);
         }
+    }
+
+    // A logo is still useful when the configured image model is temporarily
+    // unavailable or its quota is exhausted. Return a clean, deterministic
+    // vector fallback instead of a portrait or a watermarked provider image.
+    if (watermarkFree && input.assetType === 'logo') {
+        await fs.writeFile(outputPath, createLogoSvg(prompt), 'utf8');
+
+        return {
+            success: true,
+            prompt,
+            fileName,
+            filePath: outputPath,
+            engine: 'KAIRO clean SVG logo fallback',
+            imageUrl: `/workspaces/${path.basename(workspacePath)}/${fileName}`,
+        };
     }
 
     // A remote fallback may carry provider branding. Never use it for direct
