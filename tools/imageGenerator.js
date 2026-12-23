@@ -20,8 +20,15 @@ const getImageDimensions = (aspectRatio) => ({
                     : 1024,
 });
 
+const extractUserBrief = (prompt) => {
+    const text = String(prompt || '').replace(/\s+/g, ' ').trim();
+    const quotedBrief = text.match(/user brief:\s*["“](.*?)["”]/i)?.[1];
+
+    return (quotedBrief || text).trim();
+};
+
 const getLogoColors = (prompt) => {
-    const text = String(prompt || '').toLowerCase();
+    const text = extractUserBrief(prompt).toLowerCase();
 
     if (/\b(?:green|eco|organic|sustainable)\b/.test(text)) {
         return {primary: '#15803d', secondary: '#14532d'};
@@ -43,13 +50,13 @@ const getLogoColors = (prompt) => {
 };
 
 const getLogoConcept = (prompt) => {
-    const text = String(prompt || '').toLowerCase();
+    const text = extractUserBrief(prompt).toLowerCase();
 
     if (/\b(?:student|leadership|education|school|academy|university|learning|campus|mentor|teacher)\b/.test(text)) {
         return 'education';
     }
 
-    if (/\b(?:technology|tech|software|ai|robot|cyber|digital|cloud|code|developer)\b/.test(text)) {
+    if (/\b(?:php|laravel|backend|frontend|web|api|technology|tech|software|ai|robot|cyber|digital|cloud|code|developer)\b/.test(text)) {
         return 'technology';
     }
 
@@ -92,13 +99,30 @@ const getLogoLabel = (prompt, concept) => {
         ecommerce: 'E-COMMERCE',
         abstract: 'YOUR BRAND',
     };
-    const text = String(prompt || '').toLowerCase();
-    const customName = text.match(/\b(?:named|called)\s+["']?([a-z0-9][a-z0-9 &-]{2,28})/i)?.[1]
+    const brief = extractUserBrief(prompt);
+    const text = brief.toLowerCase();
+    const customName = brief.match(/\b(?:named|called)\s+["']?([a-z0-9][a-z0-9 &-]{2,28})/i)?.[1]
         ?.replace(/\b(?:logo|icon|mark|design|style)\b.*$/i, '')
         .trim();
 
     if (customName && customName.length >= 3) {
         return customName.toUpperCase().slice(0, 24);
+    }
+
+    const subject = brief
+        .match(/\b(?:logo|brand\s+mark|wordmark|logomark|favicon)\b(?:\s+(?:about|for|of))?\s+(.+?)(?:[.!?,;]|$)/i)?.[1]
+        ?.replace(/^(?:a|an|the)\s+/i, '')
+        .replace(/\b(?:using|with|in|on|style|styled|colors?|colours?|palette)\b[\s\S]*$/i, '')
+        .replace(/\b(?:logo|brand\s+mark|wordmark|logomark|favicon)\b$/i, '')
+        .trim();
+
+    if (subject && subject.length >= 2) {
+        const normalizedSubject = subject.toLowerCase();
+
+        if (/\bphp\b/.test(normalizedSubject)) return 'PHP';
+        if (/\be-?commerce\b|\bshop(?:ping)?\b|\bstore\b/.test(normalizedSubject)) return 'E-COMMERCE';
+
+        return subject.toUpperCase().slice(0, 24);
     }
 
     return knownLabels[concept] || knownLabels.abstract;
@@ -377,4 +401,5 @@ async function imageGenerator(input, workspacePath) {
 
 module.exports = {
     imageGenerator,
+    createLogoSvg,
 };
