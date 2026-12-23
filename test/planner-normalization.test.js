@@ -5,6 +5,8 @@ process.env.LOCAL_DESKTOP_OUTPUT = 'true';
 
 const {
     completeExplicitProjectTreePlan,
+    isNodeProjectSetupRequest,
+    isPhpProjectSetupRequest,
     normalizePlan,
     validatePlan,
 } = require('../core/planner');
@@ -12,6 +14,34 @@ const dbPool = require('../configs/db');
 
 test.after(async () => {
     await dbPool.end();
+});
+
+test('locks PHP project prompts to PHP and rejects Node/Express artifacts', () => {
+    const goalPrompt = `Build a complete PHP 8+ MySQL e-commerce website using PDO, Bootstrap 5, and XAMPP directly on the Desktop in Project-PHP.`;
+
+    assert.equal(isPhpProjectSetupRequest(goalPrompt), true);
+    assert.equal(isNodeProjectSetupRequest(goalPrompt), false);
+
+    const invalidPlan = {
+        workflowTitle: 'Project-PHP',
+        summary: 'Create the PHP e-commerce website.',
+        tasks: [{
+            nodeKey: 'create_node_route',
+            title: 'Create Express item routes',
+            instruction: 'Create the route file.',
+            dependencies: [],
+            assignedTool: 'fileManager',
+            toolInput: {
+                action: 'createDesktopFile',
+                path: 'Project-PHP/routes/itemRoutes.js',
+                content: `const express = require('express');\nmodule.exports = express.Router();`,
+            },
+        }],
+    };
+
+    const validation = validatePlan(invalidPlan, {goalPrompt});
+    assert.equal(validation.success, false);
+    assert.match(validation.error.message, /Technology stack mismatch/i);
 });
 
 test('clamps an overlong workflow title before schema validation', () => {
