@@ -483,7 +483,10 @@ const buildChatImagePrompt = (message) => {
 const generateChatImage = async (message) => {
     const runId = `chat-${crypto.randomUUID()}`;
     const logoRequest = isLogoGenerationRequest(message);
-    const fileName = logoRequest ? 'generated-logo.svg' : 'generated-image.png';
+    // Gemini returns raster image bytes. Keep the primary output extension
+    // consistent with those bytes; the generator may still return an SVG only
+    // when it uses its deterministic logo fallback.
+    const fileName = logoRequest ? 'generated-logo.png' : 'generated-image.png';
     const remoteRequested = wantsRemoteImageUrl(message);
     const localRequested = wantsLocalImageFile(message);
     // Generate normal chat images locally first so Gemini can produce a
