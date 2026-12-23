@@ -472,9 +472,9 @@ const getRequestedImageAspectRatio = (message) => {
 const buildChatImagePrompt = (message) => {
     const brief = String(message || '').replace(/\s+/g, ' ').trim().slice(0, 1200);
     const logo = isLogoGenerationRequest(brief);
-    const asset = logo ? 'a professional ecommerce logo or brand mark' : 'a polished image';
+    const asset = logo ? 'a professional logo or brand mark' : 'a polished image';
     const constraints = logo
-        ? 'Create a flat vector-style logo icon, not a photograph or portrait. Use ecommerce symbolism such as a shopping bag, cart, package, tag, or checkout mark. Follow the user brief exactly. Do not include people, faces, portraits, realistic scenes, mockups, browser frames, watermarks, or invented brand text. Use only text explicitly requested by the user.'
+        ? 'Create a flat vector-style logo icon or brand mark, not a photograph or portrait. Follow the user brief exactly and choose symbols, composition, and typography that match the requested subject. Do not assume ecommerce or use shopping bags, carts, packages, tags, or checkout marks unless the user explicitly requests a store, shop, retail, ecommerce, or marketplace logo. Do not include realistic scenes, mockups, browser frames, watermarks, or invented brand text. Use only text explicitly requested by the user.'
         : 'Follow the requested subject, style, colors, composition, and mood. Do not add unrelated subjects, watermarks, or logos unless requested.';
 
     return `Create ${asset} based exactly on this user brief: "${brief}". ${constraints} Return the visual asset itself.`;
