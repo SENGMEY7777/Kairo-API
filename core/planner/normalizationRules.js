@@ -2085,6 +2085,20 @@ const createPlannerRules = ({
             && /\bdesktop\b/i.test(text);
     };
     
+    const isPhpProjectSetupRequest = (goalPrompt) => {
+        if (!LOCAL_DESKTOP_OUTPUT_ENABLED) {
+            return false;
+        }
+
+        const text = String(goalPrompt || '');
+        const mentionsPhp = /\bphp(?:\s*8(?:\+|\s*\.\s*\d+)?)?\b|\.php\b|\bpdo\b|\bxampp\b/i.test(text);
+        const mentionsNodeRuntime = /\bnode(?:\.js|\s*js)?\b|\bexpress(?:\.js)?\b|\bnpm\b|\bpackage\.json\b|\bcommonjs\b/i.test(text);
+        const mentionsProject = /\b(?:project|website|web\s*site|app|application|system|backend|store|e-commerce)\b/i.test(text);
+        const requestsSetup = /\b(?:setup|set\s+up|scaffold|initialize|init|create|generate|build|develop|update|modify|edit|repair|fix|refactor)\b/i.test(text);
+
+        return mentionsPhp && mentionsProject && requestsSetup && !mentionsNodeRuntime;
+    };
+
     const isNodeProjectSetupRequest = (goalPrompt) => {
         if (!LOCAL_DESKTOP_OUTPUT_ENABLED) {
             return false;
@@ -2095,6 +2109,12 @@ const createPlannerRules = ({
         }
     
         if (isExplicitExistingProjectUpdateRequest(goalPrompt)) {
+            return false;
+        }
+
+        // An explicit PHP/PDO/XAMPP request owns the runtime choice. Do not
+        // infer Node.js from generic words such as "routes" or "controllers".
+        if (isPhpProjectSetupRequest(goalPrompt)) {
             return false;
         }
     
@@ -5064,6 +5084,7 @@ const createPlannerRules = ({
         isLintCommandTask,
         isLogoRequest,
         isNodeProjectSetupRequest,
+        isPhpProjectSetupRequest,
         isOutputProducingTask,
         isPiniaInstallTask,
         isPiniaMainTask,
