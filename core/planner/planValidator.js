@@ -1,7 +1,12 @@
 'use strict';
 
 /** Keeps schema validation separate from normalization and execution orchestration. */
-const createPlanValidator = ({dagPlanSchema, normalizePlan, getMissingProjectTreeFiles}) => {
+const createPlanValidator = ({
+    dagPlanSchema,
+    normalizePlan,
+    getMissingProjectTreeFiles,
+    validateTechnologyStack = () => null,
+}) => {
     const validatePlan = (rawPlan, options = {}) => {
         const normalized = normalizePlan(rawPlan, options);
     
@@ -38,6 +43,16 @@ const createPlanValidator = ({dagPlanSchema, normalizePlan, getMissingProjectTre
                 success: false,
                 error: {
                     message: 'tasks must be a non-empty array',
+                },
+            };
+        }
+
+        const stackError = validateTechnologyStack(plan, options.goalPrompt || '');
+        if (stackError) {
+            return {
+                success: false,
+                error: {
+                    message: stackError,
                 },
             };
         }
