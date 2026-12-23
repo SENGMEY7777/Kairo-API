@@ -111,6 +111,7 @@ const {
     isLintCommandTask,
     isLogoRequest,
     isNodeProjectSetupRequest,
+    isPhpProjectSetupRequest,
     isOutputProducingTask,
     isPiniaInstallTask,
     isPiniaMainTask,
@@ -171,10 +172,6 @@ const getMissingProjectTreeFiles = (plan, goalPrompt) => {
     }
     const layout = extractProjectTreeLayout(goalPrompt);
     if (!layout.files.length) {
-        return [];
-    }
-
-    if (!isNodeProjectSetupRequest(goalPrompt)) {
         return [];
     }
 
@@ -338,10 +335,50 @@ const getCompletionFileEntries = (data, requestedBatch) => {
     return entries;
 };
 
+const validateRequestedTechnologyStack = (plan, goalPrompt) => {
+    if (!isPhpProjectSetupRequest(goalPrompt)) {
+        return null;
+    }
+
+    const violations = [];
+    const nodePathPattern = /(?:^|\/)(?:package\.json|package-lock\.json|app\.js|server\.js|index\.js|routes?\/|controllers?\/|models?\/|services?\/|node_modules(?:\/|$))/i;
+    const nodeContentPattern = /require\s*\(\s*['"]express|express\.Router\s*\(|\b(?:npm|node)\s+(?:install|run|start|test|--version|-[ce])\b|\bmodule\.exports\b/i;
+
+    for (const task of Array.isArray(plan?.tasks) ? plan.tasks : []) {
+        const input = task?.toolInput || {};
+        const entries = Array.isArray(input.files)
+            ? input.files
+            : input.path || input.fileName
+                ? [{path: input.path || input.fileName, content: input.content}]
+                : [];
+
+        for (const entry of entries) {
+            const filePath = String(entry?.path || entry?.fileName || '').replace(/\\/g, '/');
+            const content = String(entry?.content || '');
+            const isBrowserAsset = /(?:^|\/)assets\/js\//i.test(filePath);
+            if ((!isBrowserAsset && nodePathPattern.test(filePath)) || nodeContentPattern.test(content)) {
+                violations.push(filePath || String(task.title || task.nodeKey || 'unnamed task'));
+            }
+        }
+
+        const command = String(input.command || '');
+        if (/\b(?:npm|node)\b/i.test(command)) {
+            violations.push(command);
+        }
+    }
+
+    if (!violations.length) {
+        return null;
+    }
+
+    return `Technology stack mismatch: the user explicitly requested PHP with PDO/MySQL/XAMPP. Do not generate or execute Node.js/Express artifacts. Remove these violations and create the exact PHP project files instead: ${[...new Set(violations)].slice(0, 8).join(', ')}`;
+};
+
 const {validatePlan} = createPlanValidator({
     dagPlanSchema,
     normalizePlan,
     getMissingProjectTreeFiles,
+    validateTechnologyStack: validateRequestedTechnologyStack,
 });
 
 const completeExplicitProjectTreePlan = async ({
@@ -2004,6 +2041,9 @@ const planWorkflowRun = async ({
             && explicitTreeFiles.length >= 12
             ? '- For a large explicit project tree, keep the initial plan compact: create the requested directory tasks and at most three representative file tasks. Do not emit every source file in this initial response; a bounded completion stage will add complete content for every exact requested file path.'
             : '';
+        const technologyInstruction = isPhpProjectSetupRequest(planningGoalPrompt)
+            ? '- HARD TECHNOLOGY CONSTRAINT: The user explicitly requested PHP 8+, MySQL, PDO, HTML/CSS/JavaScript, Bootstrap 5, and XAMPP. Generate only PHP server-side files and the exact requested PHP project tree. Never generate Node.js, Express, package.json, package-lock.json, npm tasks, app.js, server.js, CommonJS modules, or Node-style routes/controllers/services. Browser JavaScript under assets/js is allowed. Treat this stack choice as immutable even if another template or prior workflow used Node.js.'
+            : '';
         const systemPrompt = `
 You are KAIRO, an autonomous AI workflow planner.
 Decompose the user goal into a Directed Acyclic Graph (DAG) of executable subtasks.
@@ -2065,6 +2105,7 @@ Rules:
   - NEVER export to Downloads or divert the project when the user asks to clean an existing local project.
 ${desktopInstruction}
 ${largeTreeInstruction}
+${technologyInstruction}
 - Output must strictly follow this JSON structure:
 {
   "workflowTitle": "string",
@@ -2227,8 +2268,7 @@ ${largeTreeInstruction}
                 fallbackTasks = normalizeGitPushWorkflowTasks([], goalPrompt, effectiveDestination);
             }
             if (!fallbackTasks || !fallbackTasks.length) {
-                if (isNodeProjectSetupRequest(planningGoalPrompt)
-                    || /\b(?:setup|create|build|scaffold|develop|implement)\b[\s\S]{0,60}?\b(?:project|api|system|app|application|server|backend)\b/i.test(planningGoalPrompt)) {
+                if (isNodeProjectSetupRequest(planningGoalPrompt)) {
                     console.log(`🛡️ [Planner Resilience] Using deterministic project scaffold for: ${goalPrompt}`);
                     fallbackTasks = generateDeterministicNodeProjectTasks(planningGoalPrompt, effectiveDestination);
                 }
@@ -2350,5 +2390,6 @@ module.exports = {
     extractProjectTreeLayout,
     getMissingProjectTreeFiles,
     isNodeProjectSetupRequest,
+    isPhpProjectSetupRequest,
     inferDirectoryPath,
 };
