@@ -475,7 +475,7 @@ const buildChatImagePrompt = (message) => {
     const asset = logo ? 'a professional logo or brand mark' : 'a polished image';
     const constraints = logo
         ? 'Create a flat vector-style logo icon or brand mark, not a photograph or portrait. Follow the user brief exactly and choose symbols, composition, and typography that match the requested subject. Do not assume ecommerce or use shopping bags, carts, packages, tags, or checkout marks unless the user explicitly requests a store, shop, retail, ecommerce, or marketplace logo. Do not include realistic scenes, mockups, browser frames, watermarks, or invented brand text. Use only text explicitly requested by the user.'
-        : 'Follow the requested subject, style, colors, composition, and mood. Do not add unrelated subjects, watermarks, or logos unless requested.';
+        : 'Follow the requested subject, style, colors, composition, and mood exactly. Default to a photorealistic real-life camera look with natural lighting, realistic textures, accurate anatomy, authentic materials, and high detail when the brief describes a person, place, object, or real-world scene. Do not use cartoon, anime, illustration, plastic skin, artificial 3D rendering, unrelated subjects, watermarks, or logos unless requested.';
 
     return `Create ${asset} based exactly on this user brief: "${brief}". ${constraints} Return the visual asset itself.`;
 };
@@ -486,7 +486,10 @@ const generateChatImage = async (message) => {
     const fileName = logoRequest ? 'generated-logo.svg' : 'generated-image.png';
     const remoteRequested = wantsRemoteImageUrl(message);
     const localRequested = wantsLocalImageFile(message);
-    const outputMode = localRequested ? (remoteRequested ? 'both' : 'file') : 'url';
+    // Generate normal chat images locally first so Gemini can produce a
+    // photorealistic, watermark-free asset. Use a remote URL only when the
+    // user explicitly asks for an image URL/link.
+    const outputMode = remoteRequested ? (localRequested ? 'both' : 'url') : 'file';
     let execution;
     try {
         execution = await executeTaskNode({
@@ -497,10 +500,7 @@ const generateChatImage = async (message) => {
                 fileName,
                 aspectRatio: getRequestedImageAspectRatio(message),
                 outputMode,
-                // Chat responses can safely use the remote URL fallback. Keep
-                // watermark-free generation mandatory only when a local file
-                // or a logo was explicitly requested.
-                watermarkFree: localRequested || logoRequest,
+                watermarkFree: !remoteRequested || localRequested || logoRequest,
                 assetType: logoRequest ? 'logo' : 'image',
             },
         });
